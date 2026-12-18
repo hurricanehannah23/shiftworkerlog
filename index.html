@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shift Worker Log Demo</title>
+<meta name="claude:search" content="A demo of a shift operations log for a weather flight, filled with made-up sample data. It shows a checklist with Zulu and local due times, crew assignments, shift notes with pinned items, a verbal brief log and a completion archive. Changes stay in your own browser and can be reset.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap">
+<style>
+[hidden]{display:none!important}
+html{color-scheme:light}
+body{margin:0}
+img{max-width:100%}
+/* Layout: ops board — dual Zulu/local clock rail on top, checklist and shift-notes log side by side, settings as its own sheet */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --soft:#f5f7f9; --ink:#17202a; --muted:#586676; --line:#d4dbe2;
+  --accent:#1f4fd1; --accent-ink:#ffffff;
+  --ok:#17703f; --ok-bg:#e2f3e9; --warn:#995500; --warn-bg:#fdefd5; --bad:#b42318; --bad-bg:#fde6e3;
+  --c-ops:#1f4fd1; --c-admin:#7a3db8; --c-sys:#0d7680; --c-wx:#a35f00;
+  --f-ui:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1319; --panel:#151c24; --soft:#1a222b; --ink:#e3e8ee; --muted:#94a2b1; --line:#29333e;
+  --accent:#7196ff; --accent-ink:#0a1020;
+  --ok:#62cf93; --ok-bg:#15301f; --warn:#f0b45c; --warn-bg:#352611; --bad:#ff8b7f; --bad-bg:#3b1814;
+  --c-ops:#7fa0ff; --c-admin:#c196f2; --c-sys:#4fc6d0; --c-wx:#f0b45c; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e1319; --panel:#151c24; --soft:#1a222b; --ink:#e3e8ee; --muted:#94a2b1; --line:#29333e;
+  --accent:#7196ff; --accent-ink:#0a1020;
+  --ok:#62cf93; --ok-bg:#15301f; --warn:#f0b45c; --warn-bg:#352611; --bad:#ff8b7f; --bad-bg:#3b1814;
+  --c-ops:#7fa0ff; --c-admin:#c196f2; --c-sys:#4fc6d0; --c-wx:#f0b45c; color-scheme:dark;}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-ui);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+
+/* top rail */
+.rail{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.brand{display:flex;flex-direction:column;margin-right:auto}
+.brand h1{margin:0;font-size:22px;font-weight:700;letter-spacing:.02em;text-wrap:balance}
+.brand span{font-size:13px;color:var(--muted)}
+.clocks{display:flex;gap:12px;flex-wrap:wrap}
+.clock{display:flex;flex-direction:column;padding:6px 14px;border-left:3px solid var(--accent);background:var(--soft);border-radius:0 6px 6px 0;min-width:150px}
+.clock.l{border-left-color:var(--muted)}
+.clock .t{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:26px;font-weight:600;line-height:1.15}
+.clock .d{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.nav{display:flex;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:3px}
+.nav button{border:0;background:none;padding:6px 14px;border-radius:6px;font-weight:600;color:var(--muted)}
+.nav button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0 / .12)}
+
+.banner{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 14px;font-weight:500}
+
+/* board */
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start}
+@media (max-width:980px){.board{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:0}
+.ph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.ph h2{margin:0;font-size:18px;font-weight:700;margin-right:auto}
+.pb{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+
+.daynav{display:flex;align-items:center;gap:6px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 11px;font-weight:600}
+.btn:hover{background:var(--soft)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08);background:var(--accent)}
+.btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{padding:3px 8px;font-size:13px}
+.iconbtn{width:32px;height:32px;padding:0;display:grid;place-items:center}
+.daylabel{font-family:var(--f-mono);font-size:14px;font-weight:600;min-width:130px;text-align:center}
+
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sum{background:var(--soft);border-radius:8px;padding:8px 10px}
+.sum b{display:block;font-family:var(--f-mono);font-size:22px;line-height:1.1}
+.sum.bad b{color:var(--bad)} .sum.warn b{color:var(--warn)} .sum.ok b{color:var(--ok)}
+.bar{height:6px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);transition:width .3s}
+
+.cklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ck{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px;border-left-width:4px}
+.ck.s-overdue,.ck.s-missed{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad-bg) 55%,var(--panel))}
+.ck.s-soon{border-left-color:var(--warn)}
+.ck.s-done{border-left-color:var(--ok)}
+.ck.s-done .ck-title{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}
+.ck.s-up{border-left-color:var(--line)}
+.box{width:26px;height:26px;border-radius:6px;border:2px solid var(--muted);background:var(--panel);display:grid;place-items:center;padding:0}
+.box svg{width:16px;height:16px;opacity:0}
+.box[aria-pressed="true"]{background:var(--ok);border-color:var(--ok)}
+.box[aria-pressed="true"] svg{opacity:1;color:var(--panel)}
+.box:disabled{cursor:not-allowed;opacity:.6}
+.ck-title{font-weight:600;overflow-wrap:anywhere}
+.ck-meta{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.ck-due{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;line-height:1.25}
+.ck-due .z{font-weight:600;font-size:15px}
+.ck-due .l{font-size:12px;color:var(--muted)}
+.ck-due sup{font-size:10px;color:var(--warn);margin-left:2px}
+.links{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.qlink{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-weight:600;font-size:14px;color:var(--ink);text-decoration:none;max-width:100%;overflow-wrap:anywhere}
+.qlink:hover{border-color:var(--accent);color:var(--accent);background:var(--panel)}
+.qlink svg{width:12px;height:12px;flex:none;color:var(--muted)}
+.qlink.path{font-family:inherit}
+.alertbar{display:flex;flex-direction:column;gap:6px;background:var(--warn-bg);color:var(--ink);border:1px solid var(--warn);border-radius:10px;padding:10px 14px}
+.alertbar .ah{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.alertbar .ah b{color:var(--warn);font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin-right:auto}
+.alertrow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-weight:600}
+.alertrow .mono{font-weight:600}
+.alertrow .grow{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.alertrow.over .mono{color:var(--bad)}
+.alertbar.flash{animation:flash 1s ease-in-out 8}
+.ck.alerting{animation:flash 1.2s ease-in-out 8}
+@keyframes flash{50%{background:color-mix(in srgb,var(--warn) 30%,var(--warn-bg))}}
+.bform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bform .full{grid-column:1 / -1}
+@media (max-width:560px){.bform{grid-template-columns:minmax(0,1fr)}}
+.bform input[type=text],.bform input[type=date],.bform select{width:100%}
+.bform textarea{min-height:70px}
+.whenrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.whenrow input[type=date]{width:auto;flex:1 1 140px}
+.whenrow .timein{width:90px}
+.brief{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;border-left:4px solid var(--accent)}
+.brief header{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.brief header .cust{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+.brief header time{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.brief header .by{margin-left:auto;font-size:13px;font-weight:600}
+.bkv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:0}
+.bkv dt{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-top:2px}
+.bkv dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:75ch}
+@media (max-width:480px){.bkv{grid-template-columns:minmax(0,1fr)} .bkv dd{margin-bottom:4px}}
+.brief .acts{display:flex;gap:6px;flex-wrap:wrap}
+.editing{outline:2px solid var(--warn);outline-offset:2px}
+.linkrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;align-items:end}
+@media (max-width:560px){.linkrow{grid-template-columns:minmax(0,1fr)}}
+.linkrow input{width:100%}
+.linkrow .btns{display:flex;gap:4px}
+.shiftnow{display:flex;flex-direction:column;padding:6px 14px;border-left:3px solid var(--ok);background:var(--soft);border-radius:0 6px 6px 0;min-width:140px}
+.shiftnow b{font-size:18px;line-height:1.2}
+.shiftnow span{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.stag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.sop{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12px;color:var(--muted);margin-top:2px}
+.sop code{font-family:var(--f-mono);font-size:12px;color:var(--ink);background:var(--soft);border-radius:4px;padding:1px 6px;overflow-wrap:anywhere;user-select:all}
+.sop a{color:var(--accent);font-family:var(--f-mono);overflow-wrap:anywhere}
+.linkbtn{border:0;background:none;color:var(--accent);font-size:12px;font-weight:600;padding:0}
+.pinned{display:flex;flex-direction:column;gap:8px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn-bg) 60%,var(--panel));border-radius:8px;padding:10px}
+.pinned .note{background:var(--panel)}
+.pinmark{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--warn)}
+.shiftrow{display:grid;grid-template-columns:minmax(0,1fr) 110px 110px;gap:10px;align-items:end}
+@media (max-width:480px){.shiftrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .shiftrow .f-title{grid-column:1 / -1}}
+.ck-foot{grid-column:2 / 4;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.who{font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:2px 8px;max-width:100%}
+.who.none{color:var(--muted);border-style:dashed}
+.whotxt{font-size:12px;font-weight:600;color:var(--muted)}
+.asrow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--soft);border-radius:8px;padding:8px 10px}
+.asrow select{padding:4px 8px}
+
+/* roster */
+.roster{display:flex;flex-direction:column;gap:6px}
+.person{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.person input{flex:1 1 180px}
+.removed{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* archive */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td.t{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
+td.t small{display:block;color:var(--muted);font-size:11px}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.pcard{background:var(--soft);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid transparent}
+.pcard[aria-pressed="true"]{border-color:var(--accent)}
+.pcard b{font-size:15px}
+.pcard span{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;letter-spacing:.04em;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.chip.bad{background:var(--bad-bg);color:var(--bad)} .chip.warn{background:var(--warn-bg);color:var(--warn)} .chip.ok{background:var(--ok-bg);color:var(--ok)}
+
+.empty{border:1px dashed var(--line);border-radius:8px;padding:18px;text-align:center;color:var(--muted)}
+
+/* notes */
+.compose{display:flex;flex-direction:column;gap:8px;background:var(--soft);border-radius:8px;padding:10px}
+.cats{display:flex;flex-wrap:wrap;gap:6px}
+.catbtn{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 12px;font-size:13px;font-weight:600;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.catbtn::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--cat)}
+.catbtn[aria-pressed="true"]{border-color:var(--cat);color:var(--ink);background:color-mix(in srgb,var(--cat) 14%,var(--panel))}
+.catbtn .n{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+textarea{width:100%;min-height:80px;resize:vertical;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row .grow{flex:1 1 180px;min-width:0}
+.hint{font-size:12px;color:var(--muted)}
+input[type=text],input[type=search],input[type=date],select{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:6px 9px;min-width:0}
+input[type=search]{width:100%}
+.filters{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.count{font-size:13px;color:var(--muted)}
+.notes{display:flex;flex-direction:column;gap:8px}
+.daysep{font-family:var(--f-mono);font-size:12px;font-weight:600;color:var(--muted);padding:6px 0 2px;border-bottom:1px solid var(--line)}
+.note{border:1px solid var(--line);border-radius:8px;padding:10px 12px;border-left:4px solid var(--cat);display:flex;flex-direction:column;gap:6px}
+.note header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.tag{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--cat);text-transform:uppercase}
+.note time{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.note .by{font-size:13px;font-weight:600;margin-left:auto}
+.note p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:75ch}
+mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:inherit;border-radius:2px}
+.confirm{display:inline-flex;gap:6px;align-items:center;font-size:13px}
+
+/* settings */
+.settings{display:flex;flex-direction:column;gap:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:6px 14px;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.ed{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ed.dirty{border-color:var(--warn)}
+.ed.off{opacity:.7}
+.field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.edgrid{display:grid;grid-template-columns:minmax(0,1fr) 110px 170px 170px;gap:10px}
+@media (max-width:860px){.edgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)} .edgrid .f-title{grid-column:1 / -1}}
+@media (max-width:640px){.edgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .edgrid .f-title{grid-column:1 / -1}}
+.ed input[type=text]{width:100%}
+.ed select{width:100%}
+.timein{font-family:var(--f-mono);letter-spacing:.05em}
+.timein.err{border-color:var(--bad)}
+.daychips{display:flex;flex-wrap:wrap;gap:4px}
+.daychips button{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:4px 10px;font-family:var(--f-mono);font-size:13px;font-weight:600;color:var(--muted)}
+.daychips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.datechip{display:inline-flex;align-items:center;gap:4px;font-family:var(--f-mono);font-size:13px;background:var(--soft);border-radius:6px;padding:3px 4px 3px 8px}
+.datechip button{border:0;background:none;color:var(--muted);padding:0 4px;font-size:15px;line-height:1}
+.edfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.edfoot .sp{margin-right:auto}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-weight:500;max-width:calc(100% - 32px);z-index:5}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="rail">
+    <div class="brand"><h1>Shift Worker Log</h1><span id="whoami">Checklist and shift notes</span></div>
+    <div class="clocks">
+      <div class="clock"><span class="lbl">Zulu</span><span class="t" id="clkZ">--:--:--</span><span class="d" id="clkZd">&nbsp;</span></div>
+      <div class="clock l"><span class="lbl" id="clkLlbl">Local</span><span class="t" id="clkL">--:--:--</span><span class="d" id="clkLd">&nbsp;</span></div>
+      <div class="shiftnow"><span class="lbl">On shift</span><b id="shNow">—</b><span id="shLeft">&nbsp;</span></div>
+    </div>
+    <label class="shiftnow" for="meSel"><span class="lbl">You are</span><select id="meSel" aria-label="Who is using this computer"></select></label>
+    <div class="nav" role="group" aria-label="View">
+      <button id="navBoard" aria-pressed="true">Board</button>
+      <button id="navBriefs" aria-pressed="false">Briefs</button>
+      <button id="navArchive" aria-pressed="false">Archive</button>
+      <button id="navSettings" aria-pressed="false">Settings</button>
+    </div>
+  </header>
+
+  <nav class="links" id="linksBar" aria-label="Quick links" hidden></nav>
+
+  <div class="alertbar" id="alertBar" role="alert" hidden></div>
+
+  <div class="banner" id="demoBar" style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center"><span style="flex:1 1 260px">Demo with made-up sample data: names, notes, briefs and history are examples. Anything you change stays in your browser only.</span><button type="button" class="btn sm" id="demoReset">Reset sample data</button></div>
+  <div class="banner" id="banner" hidden></div>
+
+  <main class="board" id="viewBoard">
+    <section class="panel" aria-labelledby="ckH">
+      <div class="ph">
+        <h2 id="ckH">Checklist</h2>
+        <div class="daynav">
+          <button class="btn iconbtn" id="dayPrev" aria-label="Previous day">‹</button>
+          <span class="daylabel" id="dayLabel"></span>
+          <button class="btn iconbtn" id="dayNext" aria-label="Next day">›</button>
+          <button class="btn sm" id="dayToday">Today</button>
+        </div>
+      </div>
+      <div class="pb">
+        <div class="row"><span class="lbl">Shift</span><div class="seg" role="group" aria-label="Filter checklist by shift" id="ckShift"></div></div>
+        <div class="summary" id="ckSummary"></div>
+        <div class="bar" aria-hidden="true"><i id="ckBar" style="width:0"></i></div>
+        <ul class="cklist" id="ckList"></ul>
+        <form class="asrow" id="taskForm">
+          <span class="lbl" style="flex-basis:100%">Assign a one-time task for this day</span>
+          <label for="tTitle" class="lbl" hidden>Task</label>
+          <input type="text" id="tTitle" class="grow" placeholder="Task, e.g. Call base ops about runway closure">
+          <label for="tTime" class="lbl" hidden>Due</label>
+          <input type="text" id="tTime" class="timein" placeholder="HHMM" inputmode="numeric" maxlength="5" style="width:80px">
+          <label for="tWho" class="lbl" hidden>Assign to</label>
+          <select id="tWho"></select>
+          <button class="btn primary" id="tAdd" type="submit">Assign task</button>
+        </form>
+        <p class="hint" id="ckHint"></p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="ntH">
+      <div class="ph"><h2 id="ntH">Shift notes</h2><span class="count" id="ntTotal"></span></div>
+      <div class="pb">
+        <form class="compose" id="composeForm">
+          <span class="lbl">New note</span>
+          <div class="cats" id="composeCats" role="group" aria-label="Note category"></div>
+          <label for="noteText" class="lbl" hidden>Note text</label>
+          <textarea id="noteText" placeholder="What does the next shift need to know?"></textarea>
+          <div class="row"><span class="hint grow">Ctrl + Enter to post</span><button class="btn primary" id="postBtn" type="submit">Post note</button></div>
+        </form>
+
+        <div class="pinned" id="ntPinned" hidden></div>
+
+        <div class="filters">
+          <input type="search" id="fQ" placeholder="Search notes" aria-label="Search notes">
+          <div class="cats" id="fCats" role="group" aria-label="Filter by category"></div>
+          <div class="row">
+            <select id="fPeriod" aria-label="Date period">
+              <option value="1">Last 24 hours</option>
+              <option value="3">Last 3 days</option>
+              <option value="7" selected>Last 7 days</option>
+              <option value="14">Last 14 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+              <option value="all">All notes</option>
+              <option value="custom">Custom range…</option>
+            </select>
+            <select id="fShift" aria-label="Shift"></select>
+            <select id="fSort" aria-label="Sort order">
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
+            </select>
+          </div>
+          <div class="row" id="customRow" hidden>
+            <label class="field"><span class="lbl">From</span><input type="date" id="fFrom"></label>
+            <label class="field"><span class="lbl">To</span><input type="date" id="fTo"></label>
+            <span class="hint" id="rangeHint"></span>
+          </div>
+          <span class="count" id="ntCount"></span>
+        </div>
+
+        <div class="notes" id="ntList"></div>
+      </div>
+    </section>
+  </main>
+
+  <main class="board" id="viewBriefs" hidden>
+    <section class="panel" aria-labelledby="bfH">
+      <div class="ph"><h2 id="bfH">Record a verbal brief</h2><span class="hint" id="bfMode"></span></div>
+      <form class="pb" id="bForm" autocomplete="off">
+        <div class="bform">
+          <div class="field full"><span class="lbl" id="bWhenLbl">Time of call</span>
+            <div class="whenrow">
+              <label for="bDate" class="lbl" hidden>Date</label><input type="date" id="bDate">
+              <label for="bTime" class="lbl" hidden>Time HHMM</label><input type="text" id="bTime" class="timein" placeholder="HHMM" inputmode="numeric" maxlength="5">
+              <button type="button" class="btn sm" id="bNow">Now</button>
+              <span class="hint" id="bConv"></span>
+            </div>
+          </div>
+          <label class="field"><span class="lbl">Customer calling</span><input type="text" id="bCust" list="dlCust" placeholder="Name, rank, unit or call sign"></label>
+          <label class="field"><span class="lbl">Location</span><input type="text" id="bLoc" list="dlLoc" placeholder="Airfield, ICAO, range or area"></label>
+          <label class="field"><span class="lbl">Operation type</span><input type="text" id="bOp" list="dlOp" placeholder="e.g. Local flying, Airdrop, Range ops"></label>
+          <label class="field"><span class="lbl">Threshold</span><input type="text" id="bThr" placeholder="e.g. Ceiling below 1000 ft, crosswind 25 kt"></label>
+          <label class="field full"><span class="lbl">Requested information</span><textarea id="bReq" placeholder="What the customer asked for"></textarea></label>
+          <label class="field full"><span class="lbl">Information given</span><textarea id="bGiven" placeholder="What you briefed: conditions, forecast, valid times, hazards"></textarea></label>
+          <label class="field"><span class="lbl">Briefed by</span><select id="bBy"></select></label>
+        </div>
+        <datalist id="dlCust"></datalist><datalist id="dlLoc"></datalist><datalist id="dlOp"></datalist>
+        <div class="row"><span class="grow hint">Customer, location and operation type suggest values you've used before.</span>
+          <button type="button" class="btn" id="bCancel" hidden>Cancel edit</button>
+          <button type="submit" class="btn primary" id="bSave">Save brief</button></div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="blH">
+      <div class="ph"><h2 id="blH">Brief log</h2><span class="count" id="bTotal"></span><button class="btn" id="bExport" type="button" hidden>Export CSV</button></div>
+      <div class="pb">
+        <input type="search" id="bQ" placeholder="Search customer, location, operation, threshold or text" aria-label="Search briefs">
+        <div class="row">
+          <select id="bPeriod" aria-label="Date period">
+            <option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option><option value="all">All briefs</option><option value="custom">Custom range…</option>
+          </select>
+          <select id="bOpF" aria-label="Operation type"></select>
+          <select id="bSort" aria-label="Sort order"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select>
+        </div>
+        <div class="row" id="bCustomRow" hidden>
+          <label class="field"><span class="lbl">From</span><input type="date" id="bFrom"></label>
+          <label class="field"><span class="lbl">To</span><input type="date" id="bTo"></label>
+        </div>
+        <span class="count" id="bCount"></span>
+        <div class="notes" id="bList"></div>
+      </div>
+    </section>
+  </main>
+
+  <main class="settings" id="viewArchive" hidden>
+    <section class="panel">
+      <div class="ph"><h2>Completion archive</h2><button class="btn" id="exportCsv" hidden>Export CSV</button></div>
+      <div class="pb">
+        <div class="row">
+          <select id="aPeriod" aria-label="Date period">
+            <option value="1">Today</option>
+            <option value="7">Last 7 days</option>
+            <option value="14">Last 14 days</option>
+            <option value="30" selected>Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="all">All records</option>
+            <option value="custom">Custom range…</option>
+          </select>
+          <select id="aPerson" aria-label="Person"></select>
+          <select id="aShift" aria-label="Shift"></select>
+          <select id="aSort" aria-label="Sort order">
+            <option value="desc">Newest first</option>
+            <option value="asc">Oldest first</option>
+            <option value="person">By person</option>
+            <option value="item">By item</option>
+          </select>
+          <input type="search" id="aQ" class="grow" placeholder="Search items" aria-label="Search items">
+        </div>
+        <div class="row" id="aCustomRow" hidden>
+          <label class="field"><span class="lbl">From</span><input type="date" id="aFrom"></label>
+          <label class="field"><span class="lbl">To</span><input type="date" id="aTo"></label>
+          <span class="hint" id="aRangeHint"></span>
+        </div>
+        <span class="lbl">Completed by person</span>
+        <div class="people" id="aPeople"></div>
+        <span class="count" id="aCount"></span>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Checklist day</th><th>Shift</th><th>Item</th><th>Due</th><th>Assigned to</th><th>Completed by</th><th>Completed at</th><th>Timing</th></tr></thead>
+          <tbody id="aBody"></tbody>
+        </table></div>
+        <p class="hint">Each record keeps the item name, due time and people as they were when it was ticked, so later edits in Settings don't change history. Unticking an item removes its record.</p>
+      </div>
+    </section>
+  </main>
+
+  <main class="settings" id="viewSettings" hidden>
+    <section class="panel">
+      <div class="ph"><h2>Reference clock</h2></div>
+      <div class="pb">
+        <div class="seg" role="group" aria-label="Reference clock">
+          <button id="basisZ" aria-pressed="true">Zulu (UTC)</button>
+          <button id="basisL" aria-pressed="false">Local</button>
+        </div>
+        <p class="hint">Due times are entered on this clock, and the checklist day rolls over at its midnight. The other clock is shown alongside every due time.</p>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><h2>Quick links</h2><button class="btn" id="addLink" type="button">Add link</button><button class="btn primary" id="saveLinks" type="button" disabled>Save links</button></div>
+      <div class="pb">
+        <div class="roster" id="linksEd"></div>
+        <p class="hint">Links appear as buttons under the clocks for everyone. Web addresses (https://…) open in a new tab. Shared-drive paths (S:\…) get a copy button, because browsers can't open them from a web page.</p>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><h2>Due-soon alerts</h2><span class="hint">Saved on this computer only</span></div>
+      <div class="pb">
+        <label class="row"><input type="checkbox" id="alOn"> Show an alert when a checklist item is coming due</label>
+        <label class="row">Alert
+          <select id="alLead"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select>
+          before it is due</label>
+        <label class="row"><input type="checkbox" id="alSound"> Play a tone</label>
+        <div class="row"><button class="btn" id="alTest" type="button">Test alert</button><span class="hint">Browsers only allow sound after you click something on the page, so click anywhere once after opening the board.</span></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><h2>Data and backup</h2></div>
+      <div class="pb">
+        <p class="hint">Everything is saved in this browser on this computer. Other computers and other browsers keep their own separate copy. Export a backup regularly, and import it to move the board to another computer.</p>
+        <div class="row">
+          <button class="btn" id="bkExport" type="button">Export backup</button>
+          <label class="btn" for="bkFile" style="display:inline-block">Import backup…</label>
+          <input type="file" id="bkFile" accept=".json,application/json" hidden>
+          <span id="bkConfirm" class="confirm" hidden></span>
+        </div>
+        <span class="hint" id="bkUsage"></span>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><h2>Shifts</h2><button class="btn primary" id="saveShifts" disabled>Save shifts</button></div>
+      <div class="pb">
+        <div id="shiftEd" class="roster"></div>
+        <p class="hint" id="shiftHint"></p>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><h2>Crew roster</h2></div>
+      <div class="pb">
+        <form class="row" id="addPersonForm">
+          <label for="newPerson" class="lbl" hidden>Name</label>
+          <input type="text" id="newPerson" class="grow" placeholder="Name or call sign, e.g. SSgt Rivera">
+          <button class="btn primary" id="addPersonBtn" type="submit">Add person</button>
+        </form>
+        <div class="roster" id="rosterList"></div>
+        <div class="removed" id="rosterRemoved" hidden></div>
+        <p class="hint">Edit a name and press Enter or click away to save. Removed people stay in the archive and can be restored.</p>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><h2>Checklist items</h2><button class="btn primary" id="addItem">Add item</button></div>
+      <div class="pb" id="edList"></div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+const CATS = [
+  {k:'OPS', label:'Ops', v:'--c-ops'},
+  {k:'ADMIN', label:'Admin', v:'--c-admin'},
+  {k:'SYSTEMS', label:'Systems', v:'--c-sys'},
+  {k:'WX', label:'WX Turnover', v:'--c-wx'}
+];
+const catOf = k => CATS.find(c => c.k === k) || CATS[0];
+const DOW = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+const MON = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+
+const S = {
+  items: [], done: {}, notes: [], basis: 'Z', viewDay: null,
+  me: null, canWrite: true, view: 'board', composeCat: 'OPS',
+  f: { q:'', cats:new Set(), period:'7', from:'', to:'', sort:'desc' },
+  confirmNote: null, names: {},
+  roster: [], assign: {}, iam: '', confirmPerson: null,
+  arch: [], a: { period:'30', from:'', to:'', person:'', sort:'desc', q:'' }
+};
+let db = null, user = null, unsubDone = null, unsubAssign = null, unsubArch = null, downloads = null;
+try { S.iam = localStorage.getItem('shiftboard.iam') || ''; } catch(e) {}
+
+/* ---------- roster helpers ---------- */
+const person = id => S.roster.find(p => p._id === id);
+const personName = id => (person(id) || {}).name || '';
+const activeRoster = () => S.roster.filter(p => p.active !== false).sort((a,b) => String(a.name).localeCompare(String(b.name)));
+function personOptions(selected, blankLabel) {
+  const list = activeRoster();
+  const extra = selected && !list.find(p => p._id === selected) ? [{ _id: selected, name: (personName(selected) || 'Unknown') + ' (removed)' }] : [];
+  return `<option value="">${esc(blankLabel)}</option>` + [...list, ...extra].map(p => `<option value="${esc(p._id)}" ${p._id === selected ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+}
+/* ---------- shifts ---------- */
+const DEFAULT_SHIFTS = [{ key:'day', name:'Days', start:'1100', end:'2300' }, { key:'night', name:'Nights', start:'2300', end:'1100' }];
+S.settings = {}; S.shifts = DEFAULT_SHIFTS; S.ckShift = ''; S.f.shift = ''; S.a.shift = ''; S.shiftDraft = null; S.pinFor = null;
+const toMin = hhmm => { const t = parseTime(hhmm); return t ? t[0]*60 + t[1] : null; };
+function minOfMs(ms) { const t = new Date(ms); return S.basis === 'Z' ? t.getUTCHours()*60 + t.getUTCMinutes() : t.getHours()*60 + t.getMinutes(); }
+function shiftAtMin(m) {
+  if (m == null) return null;
+  for (const s of S.shifts) {
+    const a = toMin(s.start), b = toMin(s.end); if (a == null || b == null) continue;
+    if (a < b ? (m >= a && m < b) : (m >= a || m < b)) return s;
+  }
+  return null;
+}
+const shiftOfTime = hhmm => shiftAtMin(toMin(hhmm));
+const shiftOfMs = ms => shiftAtMin(minOfMs(ms));
+function shiftEndMs(s, now = Date.now()) {
+  const m = minOfMs(now), e = toMin(s.end); let diff = e - m; if (diff <= 0) diff += 1440;
+  return now + diff * 60000 - (new Date(now).getSeconds()*1000);
+}
+function shiftOpts(sel, allLabel) { return `<option value="">${esc(allLabel)}</option>` + S.shifts.map(s => `<option value="${esc(s.key)}" ${s.key === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join(''); }
+async function saveSettings(patch) {
+  if (!db || !S.canWrite) { toast('Saving is unavailable for you in this view.'); return false; }
+  try { await db.doc('config/settings').set({ basis: S.basis, shifts: S.shifts, ...S.settings, ...patch }); return true; } catch(e) { writeFail(e); return false; }
+}
+
+function effAssignee(it) { const o = S.assign[it._id]; return o ? (o.who || '') : (it.assignee || ''); }
+const drafts = new Map(); // settings editor drafts: id -> {data, dirty, isNew, confirm}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const TZ = (() => { try { return new Intl.DateTimeFormat('en-US',{timeZoneName:'short'}).formatToParts(new Date()).find(p=>p.type==='timeZoneName').value; } catch(e){ return 'Local'; } })();
+
+/* ---------- time helpers ---------- */
+function dayKey(basis, d = new Date()) {
+  return basis === 'Z' ? d.toISOString().slice(0,10)
+    : `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+const today = () => dayKey(S.basis);
+const parts = k => k.split('-').map(Number);
+const kUTC = k => { const [y,m,d] = parts(k); return Date.UTC(y,m-1,d); };
+const addDays = (k,n) => new Date(kUTC(k) + n*864e5).toISOString().slice(0,10);
+const weekday = k => new Date(kUTC(k)).getUTCDay();
+const dayDiff = (a,b) => Math.round((kUTC(a) - kUTC(b)) / 864e5);
+function instant(k, hhmm, basis = S.basis) {
+  const [y,m,d] = parts(k); const [h,mi] = parseTime(hhmm) || [0,0];
+  return basis === 'Z' ? Date.UTC(y,m-1,d,h,mi) : new Date(y,m-1,d,h,mi).getTime();
+}
+function parseTime(s) {
+  const m = String(s||'').trim().match(/^(\d{1,2}):?(\d{2})$/);
+  if (!m) return null; const h = +m[1], mi = +m[2];
+  return (h < 24 && mi < 60) ? [h, mi] : null;
+}
+const normTime = s => { const t = parseTime(s); return t ? pad(t[0]) + pad(t[1]) : null; };
+const zHM = ms => { const t = new Date(ms); return pad(t.getUTCHours()) + pad(t.getUTCMinutes()) + 'Z'; };
+const lHM = ms => { const t = new Date(ms); return pad(t.getHours()) + ':' + pad(t.getMinutes()); };
+function prettyDay(k) { const [y,m,d] = parts(k); return `${DOW[weekday(k)]} ${pad(d)} ${MON[m-1]} ${y}`; }
+function stamp(ms) {
+  const t = new Date(ms);
+  return `${pad(t.getUTCDate())} ${MON[t.getUTCMonth()]} ${t.getUTCFullYear()} · ${zHM(ms)} · ${lHM(ms)} ${TZ}`;
+}
+function dur(ms) {
+  const m = Math.round(Math.abs(ms) / 60000);
+  if (m < 60) return m + 'm';
+  const h = Math.floor(m/60), r = m % 60;
+  return h < 24 ? `${h}h${r ? ' ' + pad(r) + 'm' : ''}` : `${Math.floor(h/24)}d ${h%24}h`;
+}
+
+/* ---------- toast ---------- */
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+function writeFail(e) {
+  if (e && e.code === 'invalid_argument') { S.canWrite = false; applyWriteState(); toast('You have view-only access to this board.'); }
+  else if (e && e.code === 'quota_exceeded') toast('Storage is full. Delete old notes to free space.');
+  else toast('That change did not save. Check your connection and try again.');
+}
+
+/* ---------- clocks ---------- */
+function tickClock() {
+  const n = new Date();
+  $('clkZ').textContent = `${pad(n.getUTCHours())}:${pad(n.getUTCMinutes())}:${pad(n.getUTCSeconds())}`;
+  $('clkZd').textContent = prettyDay(dayKey('Z', n));
+  $('clkL').textContent = `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`;
+  $('clkLd').textContent = prettyDay(dayKey('L', n));
+  const s = shiftOfMs(n.getTime());
+  if (s) {
+    const end = shiftEndMs(s, n.getTime());
+    $('shNow').textContent = s.name;
+    $('shLeft').textContent = `ends ${S.basis === 'Z' ? zHM(end) : lHM(end) + ' ' + TZ} · ${dur(end - n.getTime())} left`;
+  } else { $('shNow').textContent = 'Off shift'; $('shLeft').textContent = 'Check shift times in Settings'; }
+}
+$('clkLlbl').textContent = 'Local · ' + TZ;
+
+/* ---------- names ---------- */
+async function resolveNames(ids) {
+  ids = [...new Set(ids.filter(Boolean))];
+  if (!user || !ids.length) return;
+  try { const ps = await user.profiles(ids); for (const id of ids) S.names[id] = (ps[id] && ps[id].name) || (id === S.me ? 'You' : 'Someone'); } catch(e) {}
+}
+const nameOf = id => personName(id) || S.names[id] || 'Someone';
+
+/* ---------- checklist ---------- */
+function appliesOn(it, k) {
+  if (it.active === false) return false;
+  if (it.sched === 'weekly') return (it.days || []).includes(weekday(k));
+  if (it.sched === 'dates') return (it.dates || []).includes(k);
+  return true;
+}
+function schedLabel(it) {
+  if (it.sched === 'weekly') { const d = (it.days||[]).slice().sort(); return d.length === 7 ? 'Every day' : (d.length ? d.map(i => DOW[i].slice(0,3)).join(' · ') : 'No days set'); }
+  if (it.sched === 'dates') return 'Specific dates';
+  return 'Every day';
+}
+function dueMarks(ms, k) {
+  const other = S.basis === 'Z' ? 'L' : 'Z';
+  const diff = dayDiff(dayKey(other, new Date(ms)), k);
+  return diff ? `<sup>${diff > 0 ? '+' : '−'}${Math.abs(diff)}d</sup>` : '';
+}
+function sopLine(sop) {
+  sop = String(sop || '').trim(); if (!sop) return '';
+  const isUrl = /^https?:\/\//i.test(sop);
+  return `<div class="sop"><span class="lbl">SOP</span>${isUrl ? `<a href="${esc(sop)}" target="_blank" rel="noopener">${esc(sop)}</a>` : `<code>${esc(sop)}</code>`}<button type="button" class="linkbtn" data-copy="${esc(sop)}">Copy path</button></div>`;
+}
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); toast('Path copied'); }
+  catch(e) {
+    const code = btn && btn.parentElement.querySelector('code, a');
+    if (code) { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+    toast('Path selected. Press Ctrl+C to copy.');
+  }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) copyText(b.dataset.copy, b); });
+function doneName(d) { return personName(d.doneBy) || d.doneByName || nameOf(d.by); }
+const NEWP = '__new__';
+function whoCtl(it) {
+  const a = effAssignee(it); const id = esc(it._id); const done = S.done[it._id];
+  if (!(S.canWrite && db)) {
+    return `<span class="whotxt">Assigned to ${esc(personName(a) || 'nobody')}</span>`;
+  }
+  if (S.addingFor === it._id) {
+    return `<span class="confirm"><label for="np-${id}" class="lbl" hidden>New person</label><input type="text" id="np-${id}" data-newp="${id}" placeholder="Name" style="width:150px"><button type="button" class="btn sm primary" data-newpok="${id}">Add &amp; assign</button><button type="button" class="btn sm" data-newpx>Cancel</button></span>`;
+  }
+  let h = `<span class="whotxt">Assigned to</span><select class="who ${a ? '' : 'none'}" data-assign="${id}" aria-label="Assigned to for this day">${personOptions(a, 'Nobody')}<option value="${NEWP}">+ Add a person…</option></select>`;
+  if (done) h += `<span class="whotxt">Done by</span><select class="who" data-doneby="${id}" aria-label="Completed by">${personOptions(done.doneBy || '', 'Not set')}</select>`;
+  return h;
+}
+function renderTaskWho() {
+  const cur = $('tWho').value;
+  $('tWho').innerHTML = personOptions(cur, 'Assign to…');
+}
+$('taskForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!db || !S.canWrite) { toast('Saving is unavailable for you in this view.'); return; }
+  const title = $('tTitle').value.trim(), tm = normTime($('tTime').value), who = $('tWho').value;
+  if (!title) { toast('Describe the task first.'); return; }
+  if (!tm) { toast(`Enter the due time as 24-hour HHMM (${S.basis === 'Z' ? 'Zulu' : TZ}).`); return; }
+  if (!who) { toast('Pick who the task is for. Add crew in Settings if the list is empty.'); return; }
+  const k = S.viewDay || today();
+  try {
+    await db.collection('checklist').add({ title, time: tm, sched: 'dates', days: [], dates: [k], detail: 'One-time task', active: true, assignee: who, oneTime: true, createdBy: S.me, updatedAt: Date.now() });
+    $('tTitle').value = ''; $('tTime').value = ''; toast(`Task assigned to ${personName(who)}`);
+  } catch(err) { writeFail(err); }
+});
+async function addPersonAndAssign(itemId) {
+  const inp = $('np-' + itemId); const name = inp ? inp.value.trim() : '';
+  if (!name) { toast('Type a name first.'); return; }
+  try {
+    const ref = await db.collection('roster').add({ name, active: true, at: Date.now() });
+    S.addingFor = null;
+    S.roster = [...S.roster.filter(p => p._id !== ref.id), { _id: ref.id, name, active: true }];
+    await setAssign(itemId, ref.id); renderChecklist();
+  } catch(err) { writeFail(err); }
+}
+function renderChecklist() {
+  const k = S.viewDay || today(); const now = Date.now(); const tk = today();
+  const rel = dayDiff(k, tk);
+  $('dayLabel').textContent = prettyDay(k);
+  $('dayToday').disabled = rel === 0;
+  $('ckShift').innerHTML = [{ key:'', name:'All' }, ...S.shifts].map(s => `<button type="button" data-sh="${esc(s.key)}" aria-pressed="${S.ckShift === s.key}">${esc(s.name)}</button>`).join('');
+  const rows = S.items.filter(it => appliesOn(it, k) && (!S.ckShift || (shiftOfTime(it.time) || {}).key === S.ckShift))
+    .map(it => ({ it, due: instant(k, it.time), done: S.done[it._id] }))
+    .sort((a,b) => a.due - b.due || String(a.it.title).localeCompare(b.it.title));
+  let nDone = 0, nOver = 0, nSoon = 0;
+  const html = rows.map(({it, due, done}) => {
+    let cls, chip;
+    if (done) { nDone++; cls = 's-done'; chip = `<span class="chip ok">Done ${zHM(done.at)} · ${esc(doneName(done))}</span>`; }
+    else if (due < now) { nOver++; cls = rel < 0 ? 's-missed' : 's-overdue'; chip = `<span class="chip bad">${rel < 0 ? 'Missed' : 'Overdue ' + dur(now - due)}</span>`; }
+    else if (due - now <= 60*60000) { nSoon++; cls = 's-soon'; chip = `<span class="chip warn">Due in ${dur(due - now)}</span>`; }
+    else { cls = 's-up'; chip = rel === 0 ? `<span class="chip">Due in ${dur(due - now)}</span>` : `<span class="chip">Upcoming</span>`; }
+    const zLine = S.basis === 'Z' ? `${zHM(due)}` : `${lHM(due)} ${TZ}`;
+    const oLine = S.basis === 'Z' ? `${lHM(due)} ${TZ}${dueMarks(due,k)}` : `${zHM(due)}${dueMarks(due,k)}`;
+    const sh = shiftOfTime(it.time);
+    const meta = (sh ? `<span class="stag">${esc(sh.name)}</span> ` : '') + [schedLabel(it), it.detail].filter(Boolean).map(esc).join(' — ') + sopLine(it.sop);
+    const flashing = rel === 0 && !done && AL.flash.has(it._id);
+    return `<li class="ck ${cls}${flashing ? ' alerting' : ''}">
+      <button class="box" data-toggle="${esc(it._id)}" aria-pressed="${!!done}" aria-label="Mark ${esc(it.title)} ${done ? 'not done' : 'done'}" ${S.canWrite && db ? '' : 'disabled'}>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg></button>
+      <div><div class="ck-title">${esc(it.title || 'Untitled item')}</div><div class="ck-meta">${meta}</div></div>
+      <div class="ck-due"><div class="z">${zLine}</div><div class="l">${oLine}</div></div>
+      <div class="ck-foot">${chip}${whoCtl(it)}</div></li>`;
+  }).join('');
+  $('ckList').innerHTML = html || `<li class="empty">${S.items.length ? (S.ckShift ? 'Nothing due in this shift on this day.' : 'Nothing scheduled for this day.') : 'No checklist items yet. Open Settings and choose Add item to build the checklist.'}</li>`;
+  const tot = rows.length;
+  $('ckSummary').innerHTML = `
+    <div class="sum ok"><span class="lbl">Done</span><b>${nDone}<span class="hint">/${tot}</span></b></div>
+    <div class="sum bad"><span class="lbl">${rel < 0 ? 'Missed' : 'Overdue'}</span><b>${nOver}</b></div>
+    <div class="sum warn"><span class="lbl">Due &lt; 1 hr</span><b>${nSoon}</b></div>
+    <div class="sum"><span class="lbl">Remaining</span><b>${tot - nDone}</b></div>`;
+  $('ckBar').style.width = tot ? (nDone / tot * 100) + '%' : '0';
+  $('ckHint').textContent = `Checklist day follows ${S.basis === 'Z' ? 'Zulu' : 'local'} time. +1d / −1d marks a due time that falls on a different ${S.basis === 'Z' ? 'local' : 'Zulu'} date.`;
+}
+async function toggleItem(id) {
+  if (!db || !S.canWrite) return;
+  const k = S.viewDay || today(); const ref = db.doc(`done/${k}_${id}`);
+  const it = S.items.find(x => x._id === id) || {};
+  try {
+    if (S.done[id]) await ref.delete();
+    else {
+      const as = effAssignee(it); const who = as;
+      await ref.set({ day: k, item: id, by: S.me, at: Date.now(),
+        doneBy: who || '', doneByName: personName(who), assignee: as, assigneeName: personName(as),
+        title: it.title || '', time: it.time || '', basis: S.basis, due: instant(k, it.time) });
+    }
+  } catch(e) { writeFail(e); }
+}
+async function setAssign(id, who) {
+  if (!db || !S.canWrite) return;
+  const k = S.viewDay || today(); const it = S.items.find(x => x._id === id) || {};
+  const ref = db.doc(`assign/${k}_${id}`);
+  try {
+    if ((it.assignee || '') === who) await ref.delete();
+    else await ref.set({ day: k, item: id, who, by: S.me, at: Date.now() });
+    const d = S.done[id];
+    if (d) await db.doc(`done/${k}_${id}`).update({ assignee: who, assigneeName: personName(who) });
+  } catch(e) { writeFail(e); }
+}
+function subscribeAssign() {
+  if (unsubAssign) { unsubAssign(); unsubAssign = null; }
+  S.assign = {};
+  if (!db) return;
+  unsubAssign = db.collection('assign').where('day', '==', S.viewDay || today()).onSnapshot(snap => {
+    const a = {}; snap.docs.forEach(doc => { const v = doc.data(); a[v.item] = v; }); S.assign = a; renderChecklist();
+  }, () => {});
+}
+function subscribeDone() {
+  if (unsubDone) { unsubDone(); unsubDone = null; }
+  S.done = {}; subscribeAssign();
+  if (!db) return renderChecklist();
+  const k = S.viewDay || today();
+  unsubDone = db.collection('done').where('day', '==', k).onSnapshot(async snap => {
+    const d = {}; snap.docs.forEach(doc => { const v = doc.data(); d[v.item] = v; });
+    S.done = d; await resolveNames(Object.values(d).map(v => v.by)); checkAlerts(); renderChecklist();
+  }, () => {});
+}
+function setDay(k) { S.viewDay = k; subscribeDone(); renderChecklist(); }
+$('dayPrev').onclick = () => setDay(addDays(S.viewDay || today(), -1));
+$('dayNext').onclick = () => setDay(addDays(S.viewDay || today(), 1));
+$('dayToday').onclick = () => setDay(today());
+$('ckList').addEventListener('click', e => { const b = e.target.closest('[data-toggle]'); if (b) toggleItem(b.dataset.toggle); });
+$('ckShift').addEventListener('click', e => { const b = e.target.closest('[data-sh]'); if (!b) return; S.ckShift = b.dataset.sh; try { localStorage.setItem('shiftboard.ckShift', S.ckShift); } catch(err) {} renderChecklist(); });
+try { S.ckShift = localStorage.getItem('shiftboard.ckShift') || ''; } catch(e) {}
+$('ckList').addEventListener('change', async e => {
+  const s = e.target.closest('[data-assign]');
+  if (s) {
+    if (s.value === NEWP) { S.addingFor = s.dataset.assign; renderChecklist(); const i = $('np-' + S.addingFor); if (i) i.focus(); return; }
+    setAssign(s.dataset.assign, s.value); return;
+  }
+  const d = e.target.closest('[data-doneby]');
+  if (d) {
+    const k = S.viewDay || today();
+    try { await db.doc(`done/${k}_${d.dataset.doneby}`).update({ doneBy: d.value, doneByName: personName(d.value) }); toast('Credit updated'); } catch(err) { writeFail(err); }
+  }
+});
+$('ckList').addEventListener('click', e => {
+  const ok = e.target.closest('[data-newpok]'); if (ok) addPersonAndAssign(ok.dataset.newpok);
+  if (e.target.closest('[data-newpx]')) { S.addingFor = null; renderChecklist(); }
+});
+$('ckList').addEventListener('keydown', e => {
+  if (e.target.matches('[data-newp]')) {
+    if (e.key === 'Enter') { e.preventDefault(); addPersonAndAssign(e.target.dataset.newp); }
+    if (e.key === 'Escape') { S.addingFor = null; renderChecklist(); }
+  }
+});
+
+/* ---------- notes ---------- */
+function catButtons(container, isOn, counts) {
+  container.innerHTML = CATS.map(c => `<button type="button" class="catbtn" style="--cat:var(${c.v})" data-cat="${c.k}" aria-pressed="${isOn(c.k)}">${c.label}${counts ? ` <span class="n">${counts[c.k]||0}</span>` : ''}</button>`).join('');
+}
+function renderCompose() { catButtons($('composeCats'), k => k === S.composeCat); }
+$('composeCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { S.composeCat = b.dataset.cat; renderCompose(); } });
+$('composeForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = $('noteText').value.trim();
+  if (!text) { toast('Write the note before posting.'); return; }
+  if (!db) { toast('Saving is unavailable in this view.'); return; }
+  $('postBtn').disabled = true;
+  try { await db.collection('notes').add({ cat: S.composeCat, text, at: Date.now(), by: S.me }); $('noteText').value = ''; toast('Note posted'); }
+  catch(err) { writeFail(err); }
+  $('postBtn').disabled = !S.canWrite;
+});
+$('noteText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('composeForm').requestSubmit(); });
+
+function periodRange() {
+  const f = S.f;
+  if (f.period === 'all') return [null, null];
+  if (f.period === 'custom') return [f.from || null, f.to || null];
+  return [Date.now() - (+f.period) * 864e5, null];
+}
+function highlight(text, q) {
+  if (!q) return esc(text);
+  const lower = text.toLowerCase(), ql = q.toLowerCase(); let out = '', i = 0, j;
+  while ((j = lower.indexOf(ql, i)) !== -1) { out += esc(text.slice(i, j)) + '<mark>' + esc(text.slice(j, j + q.length)) + '</mark>'; i = j + q.length; }
+  return out + esc(text.slice(i));
+}
+async function renderNotes() {
+  const f = S.f, q = f.q.trim();
+  const [from, to] = periodRange();
+  const inPeriod = n => {
+    if (f.period === 'custom') { const k = dayKey(S.basis, new Date(n.at)); return (!from || k >= from) && (!to || k <= to); }
+    return from == null || n.at >= from;
+  };
+  $('fShift').innerHTML = shiftOpts(f.shift, 'All shifts');
+  renderPinned();
+  const base = S.notes.filter(n => inPeriod(n) && (!f.shift || (shiftOfMs(n.at) || {}).key === f.shift) && (!q || String(n.text).toLowerCase().includes(q.toLowerCase())));
+  const counts = {}; base.forEach(n => counts[n.cat] = (counts[n.cat]||0) + 1);
+  catButtons($('fCats'), k => f.cats.has(k), counts);
+  const list = base.filter(n => !f.cats.size || f.cats.has(n.cat)).sort((a,b) => f.sort === 'asc' ? a.at - b.at : b.at - a.at);
+  $('ntTotal').textContent = S.notes.length ? `${S.notes.length} total` : '';
+  $('ntCount').textContent = `${list.length} note${list.length === 1 ? '' : 's'} shown` + (f.cats.size ? ` · ${[...f.cats].map(k => catOf(k).label).join(', ')}` : '');
+  await resolveNames(list.map(n => n.by));
+  if (!list.length) {
+    $('ntList').innerHTML = `<div class="empty">${S.notes.length ? 'No notes match these filters. Widen the date period or clear the search.' : 'No shift notes yet. Pick a category above, write the note, and post it for the next shift.'}</div>`;
+    return;
+  }
+  let lastDay = null, html = '';
+  for (const n of list) {
+    const dk = dayKey(S.basis, new Date(n.at));
+    if (dk !== lastDay) { html += `<div class="daysep">${prettyDay(dk)} ${S.basis === 'Z' ? '(Z)' : '(' + esc(TZ) + ')'}</div>`; lastDay = dk; }
+    html += noteHtml(n, q);
+  }
+  $('ntList').innerHTML = html;
+}
+const isPinned = (n, now = Date.now()) => !!n.pinned && (!n.pinUntil || n.pinUntil > now);
+function noteHtml(n, q, inPinBar) {
+  const c = catOf(n.cat); const mine = n.by && n.by === S.me; const id = esc(n._id);
+  const sh = shiftOfMs(n.at); const pinned = isPinned(n);
+  let ctl = '';
+  if (S.canWrite && db) {
+    if (S.pinFor === n._id) {
+      ctl = `<span class="confirm"><label for="pu-${id}" class="lbl" hidden>Pin until</label><select id="pu-${id}">
+        <option value="shift">End of this shift</option><option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option><option value="0">Until unpinned</option></select>
+        <button class="btn sm primary" data-pinok="${id}">Pin</button><button class="btn sm" data-pinx>Cancel</button></span>`;
+    } else {
+      ctl = pinned ? `<button class="btn sm" data-unpin="${id}">Unpin</button>` : `<button class="btn sm" data-pin="${id}">Pin</button>`;
+      if (mine) ctl += S.confirmNote === n._id
+        ? `<span class="confirm">Delete this note? <button class="btn sm danger" data-delnote="${id}">Delete</button><button class="btn sm" data-keepnote>Keep</button></span>`
+        : `<button class="btn sm" data-asknote="${id}">Delete</button>`;
+    }
+  }
+  const pinInfo = pinned ? `<span class="pinmark">Pinned${n.pinUntil ? ' until ' + (S.basis === 'Z' ? zHM(n.pinUntil) : lHM(n.pinUntil) + ' ' + esc(TZ)) + (dayKey(S.basis, new Date(n.pinUntil)) !== today() ? ' ' + prettyDay(dayKey(S.basis, new Date(n.pinUntil))).slice(4, 10) : '') : ''}</span>` : '';
+  return `<article class="note" style="--cat:var(${c.v})"><header><span class="tag">${c.label}</span>${sh ? `<span class="stag">${esc(sh.name)}</span>` : ''}${pinInfo}<time>${stamp(n.at)}</time><span class="by">${esc(nameOf(n.by))}</span>${ctl}</header><p>${highlight(String(n.text||''), q)}</p></article>`;
+}
+function renderPinned() {
+  const pins = S.notes.filter(n => isPinned(n)).sort((a,b) => b.at - a.at);
+  $('ntPinned').hidden = !pins.length;
+  $('ntPinned').innerHTML = pins.length ? `<span class="lbl">Pinned · ${pins.length}</span>` + pins.map(n => noteHtml(n, '', true)).join('') : '';
+}
+async function pinNote(id, choice) {
+  let until = null;
+  if (choice === 'shift') { const s = shiftOfMs(Date.now()); until = s ? shiftEndMs(s) : Date.now() + 12*3600e3; }
+  else if (+choice > 0) until = Date.now() + (+choice) * 3600e3;
+  S.pinFor = null;
+  try { await db.doc('notes/' + id).update({ pinned: true, pinUntil: until, pinnedBy: S.me, pinnedAt: Date.now() }); toast('Note pinned'); }
+  catch(e) { writeFail(e); }
+}
+async function noteClick(e) {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.pin) { S.pinFor = t.dataset.pin; renderNotes(); }
+  else if (t.hasAttribute('data-pinx')) { S.pinFor = null; renderNotes(); }
+  else if (t.dataset.pinok) { const sel = $('pu-' + t.dataset.pinok); pinNote(t.dataset.pinok, sel ? sel.value : 'shift'); }
+  else if (t.dataset.unpin) { try { await db.doc('notes/' + t.dataset.unpin).update({ pinned: false, pinUntil: null }); toast('Unpinned'); } catch(err) { writeFail(err); } }
+  else if (t.dataset.asknote) { S.confirmNote = t.dataset.asknote; renderNotes(); }
+  else if (t.hasAttribute('data-keepnote')) { S.confirmNote = null; renderNotes(); }
+  else if (t.dataset.delnote) { S.confirmNote = null; try { await db.doc('notes/' + t.dataset.delnote).delete(); toast('Note deleted'); } catch(err) { writeFail(err); } }
+}
+$('ntPinned').addEventListener('click', noteClick);
+$('fShift').onchange = e => { S.f.shift = e.target.value; renderNotes(); };
+$('ntList').addEventListener('click', noteClick);
+let qT; $('fQ').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { S.f.q = e.target.value; renderNotes(); }, 120); });
+$('fCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; const c = b.dataset.cat; S.f.cats.has(c) ? S.f.cats.delete(c) : S.f.cats.add(c); renderNotes(); });
+$('fSort').onchange = e => { S.f.sort = e.target.value; renderNotes(); };
+$('fPeriod').onchange = e => {
+  S.f.period = e.target.value; $('customRow').hidden = S.f.period !== 'custom';
+  if (S.f.period === 'custom' && !S.f.from) { S.f.to = today(); S.f.from = addDays(today(), -14); $('fFrom').value = S.f.from; $('fTo').value = S.f.to; }
+  renderNotes();
+};
+$('fFrom').onchange = e => { S.f.from = e.target.value; renderNotes(); };
+$('fTo').onchange = e => { S.f.to = e.target.value; renderNotes(); };
+function rangeHint() { $('rangeHint').textContent = `Dates follow ${S.basis === 'Z' ? 'Zulu' : 'local'} days.`; }
+
+/* ---------- settings ---------- */
+function blankItem() { return { title:'', time:'', sched:'daily', days:[1,2,3,4,5], dates:[], detail:'', sop:'', active:true, assignee:'' }; }
+function syncDrafts() {
+  const ids = new Set(S.items.map(i => i._id));
+  for (const [id, d] of drafts) if (!d.isNew && !ids.has(id) && !d.dirty) drafts.delete(id);
+  for (const it of S.items) {
+    const d = drafts.get(it._id);
+    if (!d || !d.dirty) drafts.set(it._id, { data: JSON.parse(JSON.stringify({ ...blankItem(), ...it, _id: undefined })), dirty:false, isNew:false, confirm:false, dateIn: d ? d.dateIn : '' });
+  }
+}
+function edRow(id, d) {
+  const x = d.data; const tErr = x.time && !parseTime(x.time);
+  const clockName = S.basis === 'Z' ? 'Zulu' : TZ;
+  let conv = '';
+  if (parseTime(x.time)) { const ms = instant(today(), x.time); conv = S.basis === 'Z' ? `= ${lHM(ms)} ${TZ} today` : `= ${zHM(ms)} today`; }
+  const days = DOW.map((n,i) => `<button type="button" data-day="${i}" aria-pressed="${(x.days||[]).includes(i)}">${n.slice(0,3)}</button>`).join('');
+  const dates = (x.dates||[]).slice().sort().map(dt => `<span class="datechip">${esc(dt)}<button type="button" data-rmdate="${esc(dt)}" aria-label="Remove ${esc(dt)}">×</button></span>`).join('');
+  const ro = S.canWrite && db ? '' : 'disabled';
+  return `<div class="ed ${d.dirty ? 'dirty' : ''} ${x.active === false ? 'off' : ''}" data-ed="${esc(id)}">
+    <div class="edgrid">
+      <label class="field f-title"><span class="lbl">Item</span><input type="text" id="f-${esc(id)}-title" data-f="title" value="${esc(x.title)}" placeholder="e.g. Pull upper-air soundings" ${ro}></label>
+      <label class="field"><span class="lbl">Due (${esc(clockName)})</span><input type="text" class="timein ${tErr ? 'err' : ''}" id="f-${esc(id)}-time" data-f="time" value="${esc(x.time)}" placeholder="HHMM" inputmode="numeric" maxlength="5" ${ro}><span class="hint" data-conv>${tErr ? 'Use 24-hour HHMM' : conv}</span></label>
+      <label class="field"><span class="lbl">Repeats</span><select id="f-${esc(id)}-sched" data-f="sched" ${ro}>
+        <option value="daily" ${x.sched==='daily'?'selected':''}>Every day</option>
+        <option value="weekly" ${x.sched==='weekly'?'selected':''}>Days of the week</option>
+        <option value="dates" ${x.sched==='dates'?'selected':''}>Specific calendar dates</option></select></label>
+      <label class="field"><span class="lbl">Assigned to</span><select id="f-${esc(id)}-assignee" data-f="assignee" ${ro}>${personOptions(x.assignee || '', S.roster.length ? 'Unassigned' : 'Unassigned (add crew above)')}</select></label>
+    </div>
+    ${x.sched === 'weekly' ? `<div class="field"><span class="lbl">On these days</span><div class="daychips">${days}</div></div>` : ''}
+    ${x.sched === 'dates' ? `<div class="field"><span class="lbl">On these dates (${S.basis === 'Z' ? 'Zulu' : 'local'})</span><div class="row"><input type="date" id="f-${esc(id)}-date" value="${esc(d.dateIn||'')}" ${ro}><button type="button" class="btn sm" data-adddate ${ro}>Add date</button>${dates || '<span class="hint">No dates added yet</span>'}</div></div>` : ''}
+    <label class="field"><span class="lbl">Details (optional)</span><input type="text" id="f-${esc(id)}-detail" data-f="detail" value="${esc(x.detail)}" placeholder="Reference, location, or how to do it" ${ro}></label>
+    <label class="field"><span class="lbl">SOP file path (optional)</span><input type="text" class="mono" id="f-${esc(id)}-sop" data-f="sop" value="${esc(x.sop)}" placeholder="e.g. S:\\Ops\\SOPs\\TAF_Amendments.pdf or a SharePoint link" ${ro}></label>
+    <div class="edfoot">
+      <label class="row sp"><input type="checkbox" id="f-${esc(id)}-active" data-f="active" ${x.active !== false ? 'checked' : ''} ${ro}> Active</label>
+      ${d.confirm ? `<span class="confirm">Delete this item for everyone? <button type="button" class="btn sm danger" data-del>Delete</button><button type="button" class="btn sm" data-keep>Keep</button></span>`
+        : `${d.dirty ? `<button type="button" class="btn sm" data-revert>${d.isNew ? 'Discard' : 'Revert'}</button>` : ''}${d.isNew ? '' : `<button type="button" class="btn sm danger" data-ask ${ro}>Delete</button>`}
+           <button type="button" class="btn sm primary" data-save ${d.dirty && !ro ? '' : 'disabled'}>Save</button>`}
+    </div></div>`;
+}
+function renderSettings() {
+  $('basisZ').setAttribute('aria-pressed', S.basis === 'Z'); $('basisL').setAttribute('aria-pressed', S.basis === 'L');
+  const ae = document.activeElement; const focusId = ae && ae.id && $('edList').contains(ae) ? ae.id : null;
+  const sel = focusId && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
+  const order = [...drafts.entries()].sort((a,b) => (b[1].isNew - a[1].isNew) || ((normTime(a[1].data.time)||'9999').localeCompare(normTime(b[1].data.time)||'9999')));
+  $('edList').innerHTML = order.length ? order.map(([id,d]) => edRow(id,d)).join('')
+    : `<div class="empty">No checklist items yet. Choose Add item to create the first one.</div>`;
+  if (focusId && $(focusId)) { const el = $(focusId); el.focus(); if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch(e){} }
+}
+function edOf(el) { const r = el.closest('[data-ed]'); return r ? [r.dataset.ed, drafts.get(r.dataset.ed), r] : [null]; }
+$('edList').addEventListener('input', e => {
+  const [id, d, row] = edOf(e.target); if (!d || !e.target.dataset.f) return;
+  const f = e.target.dataset.f; if (f === 'active') return;
+  d.data[f] = e.target.value; d.dirty = true; row.classList.add('dirty');
+  const save = row.querySelector('[data-save]'); if (save) save.disabled = false;
+  if (f === 'time') { const ok = !d.data.time || parseTime(d.data.time); e.target.classList.toggle('err', !ok);
+    const h = row.querySelector('[data-conv]'); if (h) { if (!ok) h.textContent = 'Use 24-hour HHMM'; else if (parseTime(d.data.time)) { const ms = instant(today(), d.data.time); h.textContent = S.basis === 'Z' ? `= ${lHM(ms)} ${TZ} today` : `= ${zHM(ms)} today`; } else h.textContent = ''; } }
+  if (!row.querySelector('[data-revert]')) renderSettings();
+});
+$('edList').addEventListener('change', e => {
+  const [id, d] = edOf(e.target); if (!d) return;
+  if (e.target.dataset.f === 'sched') { d.data.sched = e.target.value; d.dirty = true; renderSettings(); }
+  else if (e.target.dataset.f === 'active') { d.data.active = e.target.checked; d.dirty = true; renderSettings(); }
+  else if (e.target.type === 'date') d.dateIn = e.target.value;
+});
+$('edList').addEventListener('click', async e => {
+  const [id, d, row] = edOf(e.target); if (!d) return; const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.day != null) { const n = +t.dataset.day; const s = new Set(d.data.days||[]); s.has(n) ? s.delete(n) : s.add(n); d.data.days = [...s].sort(); d.dirty = true; renderSettings(); }
+  else if (t.hasAttribute('data-adddate')) { const v = row.querySelector('input[type=date]').value; if (!v) { toast('Pick a date first.'); return; } d.data.dates = [...new Set([...(d.data.dates||[]), v])]; d.dateIn = ''; d.dirty = true; renderSettings(); }
+  else if (t.dataset.rmdate) { d.data.dates = (d.data.dates||[]).filter(x => x !== t.dataset.rmdate); d.dirty = true; renderSettings(); }
+  else if (t.hasAttribute('data-revert')) { if (d.isNew) drafts.delete(id); else d.dirty = false; syncDrafts(); renderSettings(); }
+  else if (t.hasAttribute('data-ask')) { d.confirm = true; renderSettings(); }
+  else if (t.hasAttribute('data-keep')) { d.confirm = false; renderSettings(); }
+  else if (t.hasAttribute('data-del')) {
+    try { await db.doc('checklist/' + id).delete(); drafts.delete(id); toast('Item deleted'); renderSettings(); } catch(err) { writeFail(err); }
+  }
+  else if (t.hasAttribute('data-save')) {
+    const x = d.data; const tm = normTime(x.time);
+    if (!String(x.title).trim()) { toast('Give the item a name.'); return; }
+    if (!tm) { toast('Enter the due time as 24-hour HHMM, e.g. 1430.'); return; }
+    if (x.sched === 'weekly' && !(x.days||[]).length) { toast('Pick at least one day of the week.'); return; }
+    if (x.sched === 'dates' && !(x.dates||[]).length) { toast('Add at least one date.'); return; }
+    const body = { title: String(x.title).trim(), time: tm, sched: x.sched, days: x.days||[], dates: (x.dates||[]).slice().sort(), detail: String(x.detail||'').trim(), sop: String(x.sop||'').trim(), active: x.active !== false, assignee: x.assignee || '', oneTime: !!x.oneTime, updatedBy: S.me, updatedAt: Date.now() };
+    t.disabled = true;
+    try {
+      if (d.isNew) { drafts.delete(id); await db.collection('checklist').add(body); }
+      else { d.dirty = false; await db.doc('checklist/' + id).set(body); }
+      toast('Saved'); syncDrafts(); renderSettings();
+    } catch(err) { d.dirty = true; t.disabled = false; writeFail(err); }
+  }
+});
+$('addItem').onclick = () => {
+  if (!db || !S.canWrite) { toast('Saving is unavailable for you in this view.'); return; }
+  const id = 'new' + Math.random().toString(36).slice(2,8);
+  drafts.set(id, { data: blankItem(), dirty:true, isNew:true, confirm:false });
+  renderSettings(); const el = $(`f-${id}-title`); if (el) el.focus();
+};
+async function setBasis(b) {
+  if (b === S.basis) return;
+  await saveSettings({ basis: b });
+}
+function renderShiftEd() {
+  const ro = S.canWrite && db ? '' : 'disabled';
+  const d = S.shiftDraft || S.shifts.map(s => ({ ...s }));
+  const ae = document.activeElement; const fid = ae && ae.id && $('shiftEd').contains(ae) ? ae.id : null;
+  const clk = S.basis === 'Z' ? 'Zulu' : TZ;
+  $('shiftEd').innerHTML = d.map((s, i) => {
+    const a = parseTime(s.start), b = parseTime(s.end);
+    let conv = '';
+    if (a && b) { const sa = instant(today(), s.start), sb = instant(today(), s.end); conv = S.basis === 'Z' ? `${lHM(sa)}–${lHM(sb)} ${TZ}` : `${zHM(sa)}–${zHM(sb)}`; }
+    return `<div class="shiftrow">
+      <label class="field f-title"><span class="lbl">Shift name</span><input type="text" id="sh-${i}-name" data-si="${i}" data-sf="name" value="${esc(s.name)}" ${ro}></label>
+      <label class="field"><span class="lbl">Starts (${esc(clk)})</span><input type="text" class="timein ${s.start && !a ? 'err' : ''}" id="sh-${i}-start" data-si="${i}" data-sf="start" value="${esc(s.start)}" maxlength="5" inputmode="numeric" placeholder="HHMM" ${ro}></label>
+      <label class="field"><span class="lbl">Ends (${esc(clk)})</span><input type="text" class="timein ${s.end && !b ? 'err' : ''}" id="sh-${i}-end" data-si="${i}" data-sf="end" value="${esc(s.end)}" maxlength="5" inputmode="numeric" placeholder="HHMM" ${ro}></label>
+    </div><span class="hint">${conv ? '= ' + conv : ''}</span>`;
+  }).join('');
+  $('saveShifts').disabled = !S.shiftDraft || !!ro;
+  $('shiftHint').textContent = `Times are on the ${S.basis === 'Z' ? 'Zulu' : 'local'} clock. A shift can run past midnight (start later than end). Checklist items belong to the shift their due time falls in; notes to the shift they were posted in.`;
+  if (fid && $(fid)) { const el = $(fid); el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch(e){} }
+}
+$('shiftEd').addEventListener('input', e => {
+  const i = e.target.dataset.si; if (i == null) return;
+  if (!S.shiftDraft) S.shiftDraft = S.shifts.map(s => ({ ...s }));
+  S.shiftDraft[+i][e.target.dataset.sf] = e.target.value; $('saveShifts').disabled = false;
+});
+$('saveShifts').onclick = async () => {
+  const d = S.shiftDraft; if (!d) return;
+  for (const s of d) {
+    if (!String(s.name).trim()) { toast('Each shift needs a name.'); return; }
+    if (!normTime(s.start) || !normTime(s.end)) { toast(`Enter ${s.name} start and end as 24-hour HHMM.`); return; }
+  }
+  const clean = d.map(s => ({ key: s.key, name: String(s.name).trim(), start: normTime(s.start), end: normTime(s.end) }));
+  if (await saveSettings({ shifts: clean })) { S.shiftDraft = null; toast('Shifts saved'); }
+};
+$('basisZ').onclick = () => setBasis('Z'); $('basisL').onclick = () => setBasis('L');
+
+/* ---------- roster editor ---------- */
+function renderRoster() {
+  const ro = S.canWrite && db ? '' : 'disabled';
+  const ae = document.activeElement; const focusId = ae && ae.id && $('rosterList').contains(ae) ? ae.id : null;
+  const act = activeRoster();
+  $('rosterList').innerHTML = act.length ? act.map(p => `<div class="person" data-person="${esc(p._id)}">
+      <label for="r-${esc(p._id)}" class="lbl" hidden>Name</label>
+      <input type="text" id="r-${esc(p._id)}" value="${esc(p.name)}" data-orig="${esc(p.name)}" ${ro}>
+      ${S.confirmPerson === p._id
+        ? `<span class="confirm">Remove ${esc(p.name)}? <button type="button" class="btn sm danger" data-rm>Remove</button><button type="button" class="btn sm" data-keepp>Keep</button></span>`
+        : `<button type="button" class="btn sm danger" data-askp ${ro}>Remove</button>`}
+    </div>`).join('') : `<div class="empty">No crew added yet. Add the people who work this checklist.</div>`;
+  const gone = S.roster.filter(p => p.active === false);
+  $('rosterRemoved').hidden = !gone.length;
+  $('rosterRemoved').innerHTML = gone.length ? `<span>Removed:</span>` + gone.map(p => `<span class="datechip">${esc(p.name)}<button type="button" data-restore="${esc(p._id)}" aria-label="Restore ${esc(p.name)}" title="Restore" ${ro}>↺</button></span>`).join('') : '';
+  if (focusId && $(focusId)) $(focusId).focus();
+}
+$('addPersonForm').addEventListener('submit', async e => {
+  e.preventDefault(); const name = $('newPerson').value.trim();
+  if (!name) { toast('Type a name first.'); return; }
+  if (!db || !S.canWrite) { toast('Saving is unavailable for you in this view.'); return; }
+  try { await db.collection('roster').add({ name, active: true, at: Date.now() }); $('newPerson').value = ''; toast(name + ' added'); } catch(err) { writeFail(err); }
+});
+async function saveName(inp) {
+  const id = inp.closest('[data-person]').dataset.person; const v = inp.value.trim();
+  if (v === inp.dataset.orig) return;
+  if (!v) { inp.value = inp.dataset.orig; toast('A name can’t be blank. Use Remove instead.'); return; }
+  inp.dataset.orig = v;
+  try { await db.doc('roster/' + id).update({ name: v }); toast('Name saved'); } catch(err) { writeFail(err); }
+}
+$('rosterList').addEventListener('focusout', e => { if (e.target.matches('input')) saveName(e.target); });
+$('rosterList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } });
+$('rosterList').addEventListener('click', async e => {
+  const row = e.target.closest('[data-person]'); if (!row) return; const id = row.dataset.person;
+  if (e.target.closest('[data-askp]')) { S.confirmPerson = id; renderRoster(); }
+  else if (e.target.closest('[data-keepp]')) { S.confirmPerson = null; renderRoster(); }
+  else if (e.target.closest('[data-rm]')) { S.confirmPerson = null; try { await db.doc('roster/' + id).update({ active: false }); toast('Removed from roster'); } catch(err) { writeFail(err); } }
+});
+$('rosterRemoved').addEventListener('click', async e => {
+  const b = e.target.closest('[data-restore]'); if (!b) return;
+  try { await db.doc('roster/' + b.dataset.restore).update({ active: true }); toast('Restored'); } catch(err) { writeFail(err); }
+});
+
+/* ---------- archive ---------- */
+function archRange() {
+  const a = S.a, t = today();
+  if (a.period === 'all') return [null, null];
+  if (a.period === 'custom') return [a.from || null, a.to || null];
+  return [addDays(t, -(+a.period - 1)), t];
+}
+function subscribeArch() {
+  if (unsubArch) { unsubArch(); unsubArch = null; }
+  if (!db) return renderArchive();
+  const [from, to] = archRange();
+  let q = db.collection('done');
+  if (from) q = q.where('day', '>=', from);
+  if (to) q = q.where('day', '<=', to);
+  if (!from && !to) q = q.orderBy('at', 'desc').limit(1000);
+  unsubArch = q.onSnapshot(async snap => {
+    S.arch = snap.docs.map(d => ({ ...d.data(), _id: d.id }));
+    await resolveNames(S.arch.map(r => r.by)); renderArchive();
+  }, () => {});
+}
+function archRows() {
+  return S.arch.map(r => {
+    const it = S.items.find(x => x._id === r.item) || {};
+    const due = r.due != null ? r.due : (it.time ? instant(r.day, it.time) : null);
+    const doneBy = personName(r.doneBy) || r.doneByName || '';
+    return { r, day: r.day, title: r.title || it.title || '(deleted item)', due,
+      assigned: personName(r.assignee) || r.assigneeName || '', doneBy,
+      doneKey: r.doneBy || ('acct:' + (r.by || '')), doneLabel: doneBy || nameOf(r.by),
+      at: r.at, late: due != null && r.at > due ? r.at - due : 0, shift: shiftOfMs(due != null ? due : r.at) };
+  });
+}
+function renderArchive() {
+  const a = S.a, q = a.q.trim().toLowerCase();
+  $('aShift').innerHTML = shiftOpts(a.shift, 'All shifts');
+  let rows = archRows().filter(x => (!q || x.title.toLowerCase().includes(q)) && (!a.shift || (x.shift || {}).key === a.shift));
+  const per = {}; rows.forEach(x => { const p = per[x.doneKey] || (per[x.doneKey] = { label: x.doneLabel, n: 0, late: 0 }); p.n++; if (x.late) p.late++; });
+  // person filter options: everyone on roster + anyone seen in records
+  const opts = new Map(S.roster.map(p => [p._id, p.name + (p.active === false ? ' (removed)' : '')]));
+  Object.entries(per).forEach(([k, p]) => { if (!opts.has(k)) opts.set(k, p.label); });
+  $('aPerson').innerHTML = `<option value="">Everyone</option>` + [...opts.entries()].sort((x,y) => x[1].localeCompare(y[1])).map(([k,l]) => `<option value="${esc(k)}" ${k === a.person ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  $('aPeople').innerHTML = Object.keys(per).length ? Object.entries(per).sort((x,y) => y[1].n - x[1].n).map(([k,p]) =>
+    `<button type="button" class="pcard" data-pk="${esc(k)}" aria-pressed="${k === a.person}"><b>${esc(p.label)}</b><span>${p.n} done · ${p.late} late</span></button>`).join('')
+    : `<div class="empty">No completions in this period.</div>`;
+  if (a.person) rows = rows.filter(x => x.doneKey === a.person);
+  const by = { desc: (x,y) => y.at - x.at, asc: (x,y) => x.at - y.at,
+    person: (x,y) => x.doneLabel.localeCompare(y.doneLabel) || y.at - x.at,
+    item: (x,y) => x.title.localeCompare(y.title) || y.at - x.at }[a.sort];
+  rows.sort(by); S.archView = rows;
+  const [from, to] = archRange();
+  $('aCount').textContent = `${rows.length} record${rows.length === 1 ? '' : 's'}` + (from || to ? ` · ${from ? prettyDay(from) : 'start'} to ${to ? prettyDay(to) : 'today'}` : ' · all records (latest 1,000)');
+  $('aBody').innerHTML = rows.length ? rows.map(x => `<tr>
+      <td class="t">${esc(prettyDay(x.day))}</td>
+      <td>${x.shift ? `<span class="stag">${esc(x.shift.name)}</span>` : ''}</td>
+      <td>${esc(x.title)}</td>
+      <td class="t">${x.due != null ? `${zHM(x.due)}<small>${lHM(x.due)} ${esc(TZ)}</small>` : '—'}</td>
+      <td>${esc(x.assigned) || '<span class="hint">Unassigned</span>'}</td>
+      <td><b>${esc(x.doneLabel)}</b></td>
+      <td class="t">${zHM(x.at)}<small>${lHM(x.at)} ${esc(TZ)}</small></td>
+      <td>${x.due == null ? '' : x.late ? `<span class="chip bad">Late ${dur(x.late)}</span>` : `<span class="chip ok">On time</span>`}</td>
+    </tr>`).join('') : `<tr><td colspan="8" class="hint">No completed items match. Widen the date period or clear the filters.</td></tr>`;
+  $('aRangeHint').textContent = `Checklist days follow ${S.basis === 'Z' ? 'Zulu' : 'local'} time.`;
+}
+$('aPeriod').onchange = e => {
+  S.a.period = e.target.value; $('aCustomRow').hidden = S.a.period !== 'custom';
+  if (S.a.period === 'custom' && !S.a.from) { S.a.to = today(); S.a.from = addDays(today(), -30); $('aFrom').value = S.a.from; $('aTo').value = S.a.to; }
+  subscribeArch();
+};
+$('aFrom').onchange = e => { S.a.from = e.target.value; subscribeArch(); };
+$('aTo').onchange = e => { S.a.to = e.target.value; subscribeArch(); };
+$('aShift').onchange = e => { S.a.shift = e.target.value; renderArchive(); };
+$('aPerson').onchange = e => { S.a.person = e.target.value; renderArchive(); };
+$('aSort').onchange = e => { S.a.sort = e.target.value; renderArchive(); };
+let aqT; $('aQ').addEventListener('input', e => { clearTimeout(aqT); aqT = setTimeout(() => { S.a.q = e.target.value; renderArchive(); }, 120); });
+$('aPeople').addEventListener('click', e => { const b = e.target.closest('[data-pk]'); if (!b) return; S.a.person = S.a.person === b.dataset.pk ? '' : b.dataset.pk; renderArchive(); });
+$('exportCsv').onclick = async () => {
+  if (!downloads) return;
+  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['Checklist day','Shift','Item','Due Z','Due ' + TZ,'Assigned to','Completed by','Completed Z','Completed ' + TZ,'Timing'].map(cell).join(',')];
+  for (const x of (S.archView || [])) {
+    const dt = ms => { const t = new Date(ms); return `${t.toISOString().slice(0,10)} ${zHM(ms)}`; };
+    const dl = ms => { const t = new Date(ms); return `${dayKey('L', t)} ${lHM(ms)}`; };
+    lines.push([x.day, x.shift ? x.shift.name : '', x.title, x.due != null ? dt(x.due) : '', x.due != null ? dl(x.due) : '', x.assigned, x.doneLabel, dt(x.at), dl(x.at), x.due == null ? '' : x.late ? 'Late ' + dur(x.late) : 'On time'].map(cell).join(','));
+  }
+  try { await downloads.save({ filename: `shift-checklist-archive-${today()}.csv`, data: lines.join('\r\n') }); }
+  catch(err) { if (err && err.code !== 'declined') toast('The export could not be saved here.'); }
+};
+
+/* ---------- quick links ---------- */
+const LINK_ICON = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2v8h8V7M7 2h3v3M10 2L5.5 6.5"/></svg>';
+const COPY_ICON = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><path d="M8 2.5V2a.5.5 0 0 0-.5-.5h-5A.5.5 0 0 0 2 2v5.5a.5.5 0 0 0 .5.5H3"/></svg>';
+const isWeb = u => /^https?:\/\//i.test(String(u || '').trim());
+function renderLinks() {
+  const links = Array.isArray(S.settings.links) ? S.settings.links.filter(l => l && l.url) : [];
+  const bar = $('linksBar');
+  if (!links.length) {
+    bar.hidden = !(db && S.canWrite);
+    bar.innerHTML = `<button type="button" class="btn sm" data-gosettings>Add quick links</button><span class="hint">Buttons for the sites and folders you use every shift.</span>`;
+    return;
+  }
+  bar.hidden = false;
+  bar.innerHTML = links.map(l => {
+    const label = esc(l.label || l.url);
+    return isWeb(l.url)
+      ? `<a class="qlink" href="${esc(l.url.trim())}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">${label}${LINK_ICON}</a>`
+      : `<button type="button" class="qlink path" data-copy="${esc(l.url)}" title="Copy ${esc(l.url)}">${label}${COPY_ICON}</button>`;
+  }).join('');
+}
+$('linksBar').addEventListener('click', e => { if (e.target.closest('[data-gosettings]')) { setView('settings'); const s = $('linksEd'); if (s) s.scrollIntoView({ block:'center' }); } });
+function renderLinksEd() {
+  const ro = S.canWrite && db ? '' : 'disabled';
+  const list = S.linkDraft || (Array.isArray(S.settings.links) ? S.settings.links.map(l => ({ ...l })) : []);
+  const ae = document.activeElement; const fid = ae && ae.id && $('linksEd').contains(ae) ? ae.id : null;
+  $('linksEd').innerHTML = list.length ? list.map((l, i) => `<div class="linkrow">
+      <label class="field"><span class="lbl">Button label</span><input type="text" id="lk-${i}-label" data-li="${i}" data-lf="label" value="${esc(l.label)}" placeholder="e.g. Radar" ${ro}></label>
+      <label class="field"><span class="lbl">Web address or file path</span><input type="text" class="mono" id="lk-${i}-url" data-li="${i}" data-lf="url" value="${esc(l.url)}" placeholder="https://… or S:\\Ops\\…" ${ro}></label>
+      <div class="btns">
+        <button type="button" class="btn sm iconbtn" data-lmove="${i}" data-dir="-1" aria-label="Move up" ${i === 0 || ro ? 'disabled' : ''}>↑</button>
+        <button type="button" class="btn sm iconbtn" data-lmove="${i}" data-dir="1" aria-label="Move down" ${i === list.length - 1 || ro ? 'disabled' : ''}>↓</button>
+        <button type="button" class="btn sm danger" data-ldel="${i}" ${ro}>Remove</button>
+      </div></div>`).join('')
+    : `<div class="empty">No quick links yet. Choose Add link to create the first button.</div>`;
+  $('saveLinks').disabled = !S.linkDraft || !!ro; $('addLink').disabled = !!ro;
+  if (fid && $(fid)) { const el = $(fid); el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch(e){} }
+}
+const linkDraft = () => S.linkDraft || (S.linkDraft = (Array.isArray(S.settings.links) ? S.settings.links : []).map(l => ({ ...l })));
+$('addLink').onclick = () => { linkDraft().push({ label:'', url:'' }); renderLinksEd(); const el = $(`lk-${S.linkDraft.length - 1}-label`); if (el) el.focus(); };
+$('linksEd').addEventListener('input', e => { const i = e.target.dataset.li; if (i == null) return; linkDraft()[+i][e.target.dataset.lf] = e.target.value; $('saveLinks').disabled = false; });
+$('linksEd').addEventListener('click', e => {
+  const m = e.target.closest('[data-lmove]'), d = e.target.closest('[data-ldel]');
+  if (m) { const a = linkDraft(), i = +m.dataset.lmove, j = i + (+m.dataset.dir); [a[i], a[j]] = [a[j], a[i]]; renderLinksEd(); }
+  if (d) { linkDraft().splice(+d.dataset.ldel, 1); renderLinksEd(); }
+});
+$('saveLinks').onclick = async () => {
+  const clean = (S.linkDraft || []).map(l => ({ label: String(l.label || '').trim(), url: String(l.url || '').trim() })).filter(l => l.label || l.url);
+  for (const l of clean) {
+    if (!l.url) { toast(`Add a web address or path for "${l.label}".`); return; }
+    if (!l.label) l.label = l.url.replace(/^https?:\/\//i, '').split(/[/?#]/)[0];
+  }
+  if (await saveSettings({ links: clean })) { S.linkDraft = null; toast('Quick links saved'); renderLinksEd(); }
+};
+
+/* ---------- due-soon alerts (per computer) ---------- */
+const AL = { on: true, lead: 15, sound: true, dismissed: new Set(), alerted: new Set(), flash: new Set(), doneSoon: {}, unsub: null, subKey: '', ctx: null };
+try {
+  const p = JSON.parse(localStorage.getItem('shiftboard.alerts') || 'null');
+  if (p) { AL.on = p.on !== false; AL.lead = +p.lead || 15; AL.sound = p.sound !== false; }
+  const seen = JSON.parse(sessionStorage.getItem('shiftboard.alerted') || '[]'); seen.forEach(k => AL.alerted.add(k));
+} catch(e) {}
+function saveAlertPrefs() { try { localStorage.setItem('shiftboard.alerts', JSON.stringify({ on: AL.on, lead: AL.lead, sound: AL.sound })); } catch(e) {} }
+function renderAlertPrefs() { $('alOn').checked = AL.on; $('alLead').value = String(AL.lead); $('alSound').checked = AL.sound; $('alLead').disabled = $('alSound').disabled = !AL.on; }
+$('alOn').onchange = e => { AL.on = e.target.checked; saveAlertPrefs(); renderAlertPrefs(); checkAlerts(); };
+$('alLead').onchange = e => { AL.lead = +e.target.value; saveAlertPrefs(); checkAlerts(); };
+$('alSound').onchange = e => { AL.sound = e.target.checked; saveAlertPrefs(); if (AL.sound) unlockAudio(); };
+function unlockAudio() {
+  try {
+    if (!AL.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; AL.ctx = new C(); }
+    if (AL.ctx.state === 'suspended') AL.ctx.resume();
+  } catch(e) {}
+}
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+document.addEventListener('keydown', unlockAudio, { once: true });
+function playTone() {
+  if (!AL.sound) return;
+  try {
+    unlockAudio(); const ctx = AL.ctx; if (!ctx || ctx.state !== 'running') return;
+    const t0 = ctx.currentTime;
+    [0, 0.28, 0.56].forEach((d, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = i === 2 ? 1175 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.25, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.22);
+      o.connect(g).connect(ctx.destination); o.start(t0 + d); o.stop(t0 + d + 0.24);
+    });
+  } catch(e) {}
+}
+function ensureAlertSub() {
+  const t = today(), keys = [t, addDays(t, 1)], key = keys.join('|');
+  if (!db || AL.subKey === key) return;
+  if (AL.unsub) AL.unsub();
+  AL.subKey = key; AL.doneSoon = {};
+  AL.unsub = db.collection('done').where('day', 'in', keys).onSnapshot(snap => {
+    const m = {}; snap.docs.forEach(d => { const v = d.data(); m[v.day + '_' + v.item] = v; }); AL.doneSoon = m; checkAlerts();
+  }, () => {});
+}
+function upcomingAlerts(now = Date.now()) {
+  const t = today(), out = [];
+  for (const k of [t, addDays(t, 1)]) for (const it of S.items) {
+    if (!appliesOn(it, k) || !parseTime(it.time)) continue;
+    const due = instant(k, it.time), key = k + '_' + it._id;
+    if (AL.doneSoon[key] || (k === (S.viewDay || t) && S.done[it._id])) continue;
+    if (due - now <= AL.lead * 60000 && now - due < 30 * 60000) out.push({ it, due, key, day: k });
+  }
+  return out.sort((a, b) => a.due - b.due);
+}
+function checkAlerts(test) {
+  const bar = $('alertBar');
+  if (!AL.on && !test) { bar.hidden = true; AL.flash.clear(); return; }
+  const now = Date.now();
+  let list = test ? [{ it: { _id: '__test', title: 'Test alert: this is how a due-soon item will look' }, due: now + AL.lead * 60000, key: '__test', day: today() }]
+                  : upcomingAlerts(now).filter(a => !AL.dismissed.has(a.key));
+  let fresh = false;
+  AL.flash.clear();
+  for (const a of list) {
+    if (!AL.alerted.has(a.key)) { AL.alerted.add(a.key); fresh = true; }
+    if (a.day === today()) AL.flash.add(a.it._id);
+  }
+  try { sessionStorage.setItem('shiftboard.alerted', JSON.stringify([...AL.alerted].slice(-300))); } catch(e) {}
+  if (!list.length) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<div class="ah"><b>Coming due</b><button type="button" class="btn sm" data-aldismissall>Dismiss all</button></div>` + list.map(a => {
+    const over = a.due < now;
+    const when = S.basis === 'Z' ? zHM(a.due) : lHM(a.due) + ' ' + TZ;
+    const who = personName(effAssignee(a.it));
+    return `<div class="alertrow ${over ? 'over' : ''}"><span class="mono">${over ? 'Overdue ' + dur(now - a.due) : 'Due in ' + dur(a.due - now)}</span><span class="grow">${esc(a.it.title || 'Untitled item')} · <span class="mono">${when}</span>${who ? ' · ' + esc(who) : ''}</span><button type="button" class="btn sm" data-aldismiss="${esc(a.key)}">Dismiss</button></div>`;
+  }).join('');
+  if (fresh) {
+    bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash');
+    playTone();
+    if (!test && document.hidden) { try { document.title = '⏰ Due soon · Shift Worker Log'; } catch(e) {} }
+  }
+  if (test) setTimeout(() => { AL.alerted.delete('__test'); checkAlerts(); }, 8000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = 'Shift Worker Log'; });
+$('alertBar').addEventListener('click', e => {
+  const one = e.target.closest('[data-aldismiss]');
+  if (one) { AL.dismissed.add(one.dataset.aldismiss); checkAlerts(); renderChecklist(); }
+  if (e.target.closest('[data-aldismissall]')) { upcomingAlerts().forEach(a => AL.dismissed.add(a.key)); AL.dismissed.add('__test'); checkAlerts(); renderChecklist(); }
+});
+$('alTest').onclick = () => { unlockAudio(); AL.alerted.delete('__test'); AL.dismissed.delete('__test'); checkAlerts(true); };
+setInterval(() => { ensureAlertSub(); checkAlerts(); }, 15000);
+
+/* ---------- verbal briefs ---------- */
+S.briefs = []; S.bEdit = null; S.bConfirm = null;
+S.b = { q:'', period:'7', from:'', to:'', op:'', sort:'desc' };
+const BF = ['bCust','bLoc','bOp','bThr','bReq','bGiven'];
+const BKEYS = { bCust:'customer', bLoc:'location', bOp:'optype', bThr:'threshold', bReq:'requested', bGiven:'given' };
+function hhmmNow() { const n = new Date(); return S.basis === 'Z' ? pad(n.getUTCHours()) + pad(n.getUTCMinutes()) : pad(n.getHours()) + pad(n.getMinutes()); }
+function setBriefNow() { $('bDate').value = today(); $('bTime').value = hhmmNow(); briefConv(); }
+function briefConv() {
+  const t = normTime($('bTime').value), d = $('bDate').value;
+  $('bTime').classList.toggle('err', !!$('bTime').value && !t);
+  if (!t || !d) { $('bConv').textContent = $('bTime').value && !t ? 'Use 24-hour HHMM' : ''; return; }
+  const ms = instant(d, t);
+  $('bConv').textContent = S.basis === 'Z' ? `= ${lHM(ms)} ${TZ} ${prettyDay(dayKey('L', new Date(ms))).slice(4, 10)}` : `= ${zHM(ms)} ${prettyDay(dayKey('Z', new Date(ms))).slice(4, 10)}`;
+}
+function renderBriefForm() {
+  $('bWhenLbl').textContent = `Time of call (${S.basis === 'Z' ? 'Zulu' : TZ})`;
+  if (!$('bDate').value) setBriefNow(); else briefConv();
+  const cur = $('bBy').value || (S.bEdit ? '' : (S.lastBriefer || ''));
+  $('bBy').innerHTML = personOptions(cur, S.roster.length ? 'Choose who briefed' : 'Add crew in Settings');
+  const uniq = k => [...new Set(S.briefs.map(b => String(b[k] || '').trim()).filter(Boolean))].sort().slice(0, 200);
+  $('dlCust').innerHTML = uniq('customer').map(v => `<option value="${esc(v)}"></option>`).join('');
+  $('dlLoc').innerHTML = uniq('location').map(v => `<option value="${esc(v)}"></option>`).join('');
+  $('dlOp').innerHTML = uniq('optype').map(v => `<option value="${esc(v)}"></option>`).join('');
+  const off = !db || !S.canWrite;
+  [...BF, 'bDate', 'bTime', 'bBy'].forEach(id => $(id).disabled = off);
+  $('bSave').disabled = off; $('bNow').disabled = off;
+  $('bSave').textContent = S.bEdit ? 'Save changes' : 'Save brief';
+  $('bCancel').hidden = !S.bEdit;
+  $('bfMode').textContent = S.bEdit ? 'Editing a saved brief' : '';
+  $('bForm').classList.toggle('editing', !!S.bEdit);
+}
+try { S.lastBriefer = localStorage.getItem('shiftboard.briefer') || ''; } catch(e) {}
+$('bNow').onclick = setBriefNow;
+$('bTime').addEventListener('input', briefConv); $('bDate').addEventListener('change', briefConv);
+function clearBriefForm() { BF.forEach(id => $(id).value = ''); S.bEdit = null; setBriefNow(); renderBriefForm(); }
+$('bCancel').onclick = clearBriefForm;
+$('bForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!db || !S.canWrite) { toast('Saving is unavailable for you in this view.'); return; }
+  const d = $('bDate').value, t = normTime($('bTime').value);
+  if (!d || !t) { toast(`Enter the date and the time of the call as 24-hour HHMM (${S.basis === 'Z' ? 'Zulu' : TZ}).`); return; }
+  const body = {}; BF.forEach(id => body[BKEYS[id]] = $(id).value.trim());
+  if (!body.customer) { toast('Enter who called.'); $('bCust').focus(); return; }
+  if (!body.given && !body.requested) { toast('Record what was requested or what you briefed.'); $('bReq').focus(); return; }
+  const at = instant(d, t), who = $('bBy').value;
+  Object.assign(body, { at, day: dayKey(S.basis, new Date(at)), briefer: who, brieferName: personName(who), basis: S.basis });
+  $('bSave').disabled = true;
+  try {
+    if (S.bEdit) { const { _id, ...prev } = S.briefs.find(x => x._id === S.bEdit) || {}; await db.doc('briefs/' + S.bEdit).set({ ...prev, ...body, editedBy: S.me, editedAt: Date.now() }); toast('Brief updated'); }
+    else { await db.collection('briefs').add({ ...body, by: S.me, createdAt: Date.now() }); toast('Brief saved'); }
+    S.lastBriefer = who; try { localStorage.setItem('shiftboard.briefer', who); } catch(err) {}
+    clearBriefForm();
+  } catch(err) { writeFail(err); }
+  $('bSave').disabled = !S.canWrite;
+});
+function briefRange() {
+  const b = S.b; if (b.period === 'all') return null;
+  if (b.period === 'custom') return [b.from || null, b.to || null];
+  return Date.now() - (+b.period) * 864e5;
+}
+function filteredBriefs() {
+  const b = S.b, q = b.q.trim().toLowerCase(), r = briefRange();
+  return S.briefs.filter(x => {
+    if (r != null) {
+      if (Array.isArray(r)) { const k = dayKey(S.basis, new Date(x.at)); if ((r[0] && k < r[0]) || (r[1] && k > r[1])) return false; }
+      else if (x.at < r) return false;
+    }
+    if (b.op && String(x.optype || '').trim() !== b.op) return false;
+    if (q && !['customer','location','optype','threshold','requested','given','brieferName'].some(k => String(x[k] || '').toLowerCase().includes(q))) return false;
+    return true;
+  }).sort((a, c) => b.sort === 'asc' ? a.at - c.at : c.at - a.at);
+}
+async function renderBriefs() {
+  if (S.view !== 'briefs') return;
+  const b = S.b, q = b.q.trim();
+  const ops = [...new Set(S.briefs.map(x => String(x.optype || '').trim()).filter(Boolean))].sort();
+  $('bOpF').innerHTML = `<option value="">All operation types</option>` + ops.map(o => `<option value="${esc(o)}" ${o === b.op ? 'selected' : ''}>${esc(o)}</option>`).join('');
+  const list = filteredBriefs(); S.bView = list;
+  $('bTotal').textContent = S.briefs.length ? `${S.briefs.length} total` : '';
+  $('bCount').textContent = `${list.length} brief${list.length === 1 ? '' : 's'} shown`;
+  $('bExport').hidden = !downloads;
+  await resolveNames(list.map(x => x.by));
+  if (!list.length) {
+    $('bList').innerHTML = `<div class="empty">${S.briefs.length ? 'No briefs match these filters. Widen the date period or clear the search.' : 'No verbal briefs recorded yet. Fill in the form when a customer calls, then choose Save brief.'}</div>`;
+    return;
+  }
+  let lastDay = null, html = '';
+  for (const x of list) {
+    const dk = dayKey(S.basis, new Date(x.at));
+    if (dk !== lastDay) { html += `<div class="daysep">${prettyDay(dk)} ${S.basis === 'Z' ? '(Z)' : '(' + esc(TZ) + ')'}</div>`; lastDay = dk; }
+    const sh = shiftOfMs(x.at); const id = esc(x._id);
+    const mine = !x.by || x.by === S.me;
+    const briefer = personName(x.briefer) || x.brieferName || nameOf(x.by);
+    let acts = '';
+    if (S.canWrite && db) {
+      acts = `<button type="button" class="btn sm" data-bedit="${id}">Edit</button>`;
+      if (mine) acts += S.bConfirm === x._id
+        ? `<span class="confirm">Delete this brief? <button type="button" class="btn sm danger" data-bdel="${id}">Delete</button><button type="button" class="btn sm" data-bkeep>Keep</button></span>`
+        : `<button type="button" class="btn sm" data-bask="${id}">Delete</button>`;
+    }
+    const row = (lbl, v) => v ? `<dt>${lbl}</dt><dd>${highlight(String(v), q)}</dd>` : '';
+    html += `<article class="brief">
+      <header><span class="cust">${highlight(String(x.customer || ''), q)}</span>${sh ? `<span class="stag">${esc(sh.name)}</span>` : ''}${x.optype ? `<span class="chip">${highlight(String(x.optype), q)}</span>` : ''}
+        <time>${stamp(x.at)}</time><span class="by">Briefed by ${esc(briefer)}</span></header>
+      <dl class="bkv">${row('Location', x.location)}${row('Threshold', x.threshold)}${row('Requested', x.requested)}${row('Given', x.given)}</dl>
+      ${x.editedAt ? `<span class="hint">Edited ${stamp(x.editedAt)}</span>` : ''}
+      ${acts ? `<div class="acts">${acts}</div>` : ''}</article>`;
+  }
+  $('bList').innerHTML = html;
+}
+$('bList').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.bedit) {
+    const x = S.briefs.find(b => b._id === t.dataset.bedit); if (!x) return;
+    S.bEdit = x._id;
+    BF.forEach(id => $(id).value = x[BKEYS[id]] || '');
+    $('bDate').value = dayKey(S.basis, new Date(x.at)); $('bTime').value = S.basis === 'Z' ? zHM(x.at).slice(0, 4) : lHM(x.at).replace(':', '');
+    renderBriefForm(); $('bBy').value = x.briefer || ''; briefConv();
+    $('bForm').scrollIntoView({ block: 'start', behavior: 'smooth' }); $('bCust').focus({ preventScroll: true });
+  }
+  else if (t.dataset.bask) { S.bConfirm = t.dataset.bask; renderBriefs(); }
+  else if (t.hasAttribute('data-bkeep')) { S.bConfirm = null; renderBriefs(); }
+  else if (t.dataset.bdel) { S.bConfirm = null; try { await db.doc('briefs/' + t.dataset.bdel).delete(); if (S.bEdit === t.dataset.bdel) clearBriefForm(); toast('Brief deleted'); } catch(err) { writeFail(err); } }
+});
+let bqT; $('bQ').addEventListener('input', e => { clearTimeout(bqT); bqT = setTimeout(() => { S.b.q = e.target.value; renderBriefs(); }, 120); });
+$('bOpF').onchange = e => { S.b.op = e.target.value; renderBriefs(); };
+$('bSort').onchange = e => { S.b.sort = e.target.value; renderBriefs(); };
+$('bPeriod').onchange = e => {
+  S.b.period = e.target.value; $('bCustomRow').hidden = S.b.period !== 'custom';
+  if (S.b.period === 'custom' && !S.b.from) { S.b.to = today(); S.b.from = addDays(today(), -30); $('bFrom').value = S.b.from; $('bTo').value = S.b.to; }
+  renderBriefs();
+};
+$('bFrom').onchange = e => { S.b.from = e.target.value; renderBriefs(); };
+$('bTo').onchange = e => { S.b.to = e.target.value; renderBriefs(); };
+$('bExport').onclick = async () => {
+  if (!downloads) return;
+  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['Date Z','Time Z','Date ' + TZ,'Time ' + TZ,'Shift','Customer','Location','Operation type','Threshold','Requested information','Information given','Briefed by'].map(cell).join(',')];
+  for (const x of (S.bView || [])) {
+    const t = new Date(x.at);
+    lines.push([t.toISOString().slice(0, 10), zHM(x.at), dayKey('L', t), lHM(x.at), (shiftOfMs(x.at) || {}).name || '', x.customer, x.location, x.optype, x.threshold, x.requested, x.given, personName(x.briefer) || x.brieferName || nameOf(x.by)].map(cell).join(','));
+  }
+  try { await downloads.save({ filename: `verbal-briefs-${today()}.csv`, data: lines.join('\r\n') }); }
+  catch(err) { if (err && err.code !== 'declined') toast('The export could not be saved here.'); }
+};
+
+/* ---------- view switch ---------- */
+function setView(v) {
+  S.view = v; $('viewBoard').hidden = v !== 'board'; $('viewSettings').hidden = v !== 'settings'; $('viewArchive').hidden = v !== 'archive'; $('viewBriefs').hidden = v !== 'briefs';
+  $('navBriefs').setAttribute('aria-pressed', v === 'briefs'); if (v === 'briefs') { renderBriefForm(); renderBriefs(); }
+  $('navBoard').setAttribute('aria-pressed', v === 'board'); $('navSettings').setAttribute('aria-pressed', v === 'settings'); $('navArchive').setAttribute('aria-pressed', v === 'archive');
+  try { localStorage.setItem('shiftboard.view', v); } catch(e) {}
+  if (v === 'settings') { renderSettings(); renderRoster(); renderShiftEd(); renderLinksEd(); renderAlertPrefs(); renderUsage(); }
+  if (v === 'archive') { if (!unsubArch) subscribeArch(); else renderArchive(); }
+}
+$('navBoard').onclick = () => setView('board'); $('navSettings').onclick = () => setView('settings'); $('navArchive').onclick = () => setView('archive'); $('navBriefs').onclick = () => setView('briefs');
+
+function applyWriteState() {
+  const off = !db || !S.canWrite;
+  $('noteText').disabled = off; $('postBtn').disabled = off; $('addItem').disabled = off;
+  $('newPerson').disabled = off; $('addPersonBtn').disabled = off; renderRoster();
+  $('taskForm').hidden = off; renderShiftEd();
+  if (db && !S.canWrite) { $('banner').hidden = false; $('banner').textContent = 'You have view-only access. Ask the board owner for Contributor access to tick items and post notes.'; }
+  renderLinks(); renderLinksEd(); if (S.view === 'briefs') { renderBriefForm(); renderBriefs(); }
+  renderChecklist(); if (S.view === 'settings') renderSettings();
+}
+
+/* ---------- demo sample data ---------- */
+function buildDemoData() {
+  let s = 20261218; const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const now = Date.now(), H = 3600e3, t0 = dayKey('Z');
+  const D = { roster:{}, checklist:{}, done:{}, assign:{}, notes:{}, briefs:{}, config:{} };
+  const people = [['p1','SSgt A. Rivera'],['p2','TSgt M. Chen'],['p3','SrA J. Patel'],['p4','Capt L. Brooks'],['p5','A1C R. Diaz'],['p6','Mr. D. Owens']];
+  people.forEach(([id, name]) => D.roster[id] = { name, active: true, at: now - 30*24*H });
+  const pn = id => (people.find(p => p[0] === id) || [])[1] || '';
+  D.config.settings = { basis: 'Z', shifts: [{ key:'day', name:'Days', start:'1100', end:'2300' }, { key:'night', name:'Nights', start:'2300', end:'1100' }],
+    links: [{ label:'NWS radar', url:'https://radar.weather.gov/' }, { label:'Aviation Weather Center', url:'https://aviationweather.gov/' },
+            { label:'Hurricane Center', url:'https://www.nhc.noaa.gov/' }, { label:'SOP folder', url:'S:\\Ops\\SOPs' }] };
+  const eom = (() => { const [y, m] = t0.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); })();
+  const items = [
+    ['c1','Day shift changeover brief','1100','daily',[],'p4','Review open items, pinned notes and active products with the outgoing shift.','S:\\Ops\\SOPs\\Shift_Changeover.pdf'],
+    ['c2','Review and amend TAFs','1130','daily',[],'p1','Check all TAFs against latest observations and model runs.','S:\\Ops\\SOPs\\TAF_Amendments.pdf'],
+    ['c3','Update launch weather forecast','1300','daily',[],'p2','Refresh L-1 and L-2 forecasts for upcoming windows.','S:\\Ops\\SOPs\\Launch_Forecast.pdf'],
+    ['c4','Review upper-air sounding','1500','daily',[],'p3','Note stability, freezing level and winds aloft.',''],
+    ['c5','TAF amendment check','1730','daily',[],'p1','',''],
+    ['c6','Verify lightning watches and advisories','1900','daily',[],'p3','Confirm watch/advisory status matches field mill and LLDSS data.','S:\\Ops\\SOPs\\Lightning_Advisories.pdf'],
+    ['c7','Mission execution forecast review','2230','daily',[],'p2','',''],
+    ['c8','Night shift changeover brief','2300','daily',[],'p6','Hand over open items and pinned notes to nights.','S:\\Ops\\SOPs\\Shift_Changeover.pdf'],
+    ['c9','Night TAF issuance','0100','daily',[],'p5','',''],
+    ['c10','Product quality check','0500','daily',[],'p6','Spot-check overnight products for errors and missed amendments.',''],
+    ['c11','Morning sounding and brief prep','0900','daily',[],'p5','',''],
+    ['c12','Weekly systems backup check','2000','weekly',[5],'p3','Verify overnight backups completed on all workstations.','S:\\Ops\\SOPs\\Systems_Backup.pdf'],
+    ['c13','Monthly admin report due','1600','dates',[t0, eom],'p4','Submit monthly products summary.','']
+  ];
+  items.forEach(([id, title, time, sched, x, assignee, detail, sop]) => D.checklist[id] = { title, time, sched, days: sched === 'weekly' ? x : [], dates: sched === 'dates' ? x : [], assignee, detail, sop, active: true, updatedAt: now - 20*24*H });
+  D.checklist.c14 = { title:'Call airfield ops about runway lighting outage', time:'2100', sched:'dates', days:[], dates:[t0], assignee:'p1', detail:'One-time task', sop:'', active:true, oneTime:true, updatedAt: now - 6*H };
+  const roster = people.map(p => p[0]);
+  for (let back = 8; back >= 0; back--) {
+    const k = addDays(t0, -back);
+    for (const [id, it] of Object.entries(D.checklist)) {
+      if (!appliesOn(it, k)) continue;
+      const due = instant(k, it.time, 'Z');
+      if (back === 0 && due > now - 50*60e3) continue;   // recent and upcoming items stay open today
+      if (back > 0 && rnd() < 0.06) continue;            // an occasional missed item in history
+      const late = rnd() < 0.18 ? (5 + rnd() * 70) * 60e3 : -(rnd() * 20) * 60e3;
+      const at = Math.min(due + late, now - 5*60e3);
+      const doneBy = rnd() < 0.15 ? roster[Math.floor(rnd() * roster.length)] : it.assignee;
+      D.done[k + '_' + id] = { day: k, item: id, by: doneBy, at, doneBy, doneByName: pn(doneBy), assignee: it.assignee, assigneeName: pn(it.assignee), title: it.title, time: it.time, basis: 'Z', due };
+    }
+  }
+  D.assign[t0 + '_c5'] = { day: t0, item: 'c5', who: 'p3', by: 'p4', at: now - 8*H };
+  const notes = [
+    [2, 'WX', 'Sea breeze front expected to set up early afternoon. Convection likely 1800–2100Z west of the Cape; plan on a lightning watch for the afternoon window.', 'p2', 'pin24'],
+    [5, 'OPS', 'Runway 13 edge lighting partly out on the north end. Airfield ops has a work order open. Mention it in any night recovery brief.', 'p4', 'pinUntil'],
+    [7, 'SYSTEMS', 'Radar data feed dropped 0412–0438Z and came back after a restart. Ticket 4471 opened with the comm squadron.', 'p6', ''],
+    [9, 'WX', 'Winds aloft 20–25 kt at 850 mb this morning, decreasing after 1800Z. Updated the launch forecast to match.', 'p2', ''],
+    [13, 'OPS', 'Launch customer asked for an updated forecast for the backup window tomorrow at 1400Z. Sent at 0930Z; follow-up call expected this afternoon.', 'p1', ''],
+    [16, 'ADMIN', 'December training slides are on the shared drive under Training\\Dec. Everyone complete by 31 Dec.', 'p4', ''],
+    [20, 'WX', 'Turnover: front stalls north of the area through tomorrow. Ceilings 1,500–2,500 ft after 0600Z. TAF amended at 0215Z for MVFR.', 'p5', ''],
+    [27, 'SYSTEMS', 'Field mill 12 reading low compared with neighbors. Flagged to maintenance; treat its values with caution.', 'p3', ''],
+    [33, 'ADMIN', 'A1C Diaz starts nights Monday. Pair with SSgt Rivera for the first two shifts.', 'p4', ''],
+    [44, 'WX', 'Turnover: quiet night. Light winds, patchy fog possible 0900–1200Z near the river. No amendments needed.', 'p6', ''],
+    [58, 'OPS', 'Crane operations at hangar 2 resume tomorrow 1300Z. Facility manager will call for winds before lifting.', 'p1', ''],
+    [76, 'SYSTEMS', 'Workstation 3 rebooted for patching at 0300Z. All products regenerated without issues.', 'p6', ''],
+    [100, 'WX', 'Turnover: cold front passed 1700Z. Northwest winds 15G25 kt through the evening, diminishing after 0400Z.', 'p5', ''],
+    [130, 'ADMIN', 'Holiday leave schedule posted. Check the shared calendar and swap shifts through the flight chief.', 'p4', ''],
+    [170, 'OPS', 'Exercise scheduled next week. Expect extra briefing requests from the command post.', 'p2', '']
+  ];
+  notes.forEach(([hAgo, cat, text, by, pin], i) => {
+    const n = { cat, text, at: now - hAgo*H - Math.floor(rnd()*40)*60e3, by };
+    if (pin === 'pin24') Object.assign(n, { pinned: true, pinUntil: now + 20*H, pinnedBy: by, pinnedAt: n.at });
+    if (pin === 'pinUntil') Object.assign(n, { pinned: true, pinUntil: null, pinnedBy: by, pinnedAt: n.at });
+    D.notes['n' + (i + 1)] = n;
+  });
+  const briefs = [
+    [1.5, 'Facility manager, hangar 2', 'Hangar 2', 'Crane operations', 'Sustained winds ≥ 20 kt or gusts ≥ 25 kt', 'Winds for the next 4 hours for a crane lift.', 'Southeast 10–14 kt, gusts to 18 kt after 1900Z. Below threshold through 2300Z. Will call back if a sea breeze boundary brings stronger gusts.', 'p1'],
+    [4, 'Launch ops duty officer', 'Pad area', 'Launch processing', 'Lightning within 5 NM', 'Lightning risk for afternoon payload work.', 'Lightning watch likely 1800–2100Z with sea breeze convection. Advised finishing outdoor work before 1730Z.', 'p2'],
+    [9, 'Flight crew, call sign TALON 21', 'Skid Strip', 'Local flying', 'Ceiling < 1,000 ft or visibility < 3 SM', 'Conditions for local pattern work this morning.', 'VFR, few clouds at 3,500 ft, visibility 7 SM. Light and variable winds becoming east 8 kt by 1500Z. No thresholds expected.', 'p1'],
+    [20, 'Security forces flight chief', 'Base-wide', 'Outdoor posts', 'Heat index ≥ 90 °F or lightning within 5 NM', 'Overnight and morning outlook for outdoor posts.', 'Dry overnight, low 61 °F, patchy fog near the river 0900–1200Z. No lightning expected.', 'p5'],
+    [27, 'Range safety officer', 'Range area', 'Range operations', 'Surface winds ≥ 25 kt', 'Wind forecast for tomorrow morning range activity.', 'Northwest 12–16 kt, gusts to 22 kt through 1600Z. Below threshold.', 'p3'],
+    [50, 'Airfield operations supervisor', 'Skid Strip', 'Ground ops', 'Crosswind ≥ 25 kt', 'Crosswind outlook for tonight.', 'Crosswind component 8–12 kt, peak 15 kt near 0200Z. Below threshold.', 'p6'],
+    [75, 'Launch ops duty officer', 'Pad area', 'Launch processing', 'Upper-level winds and lightning', 'Outlook for the backup launch window.', 'Upper-level winds within limits; 20% chance of violating lightning rules near the end of the window. Full forecast emailed at 1500Z.', 'p2'],
+    [120, 'Grounds maintenance supervisor', 'Base-wide', 'Outdoor work', 'Lightning within 5 NM', 'Thunderstorm timing for mowing crews.', 'Storms expected 1900–2200Z. Recommended finishing outdoor work by 1830Z.', 'p3']
+  ];
+  briefs.forEach(([hAgo, customer, location, optype, threshold, requested, given, briefer], i) => {
+    const at = Math.floor((now - hAgo*H) / 60e3) * 60e3;
+    D.briefs['b' + (i + 1)] = { customer, location, optype, threshold, requested, given, at, day: dayKey('Z', new Date(at)), briefer, brieferName: pn(briefer), basis: 'Z', by: briefer, createdAt: at + 5*60e3 };
+  });
+  return D;
+}
+let demoDl = null;
+try { window.claude?.use?.('downloads').then(d => demoDl = d).catch(() => {}); } catch(e) {}
+
+/* ---------- local storage database (same API the page used on claude.ai) ---------- */
+function makeLocalDB() {
+  const KEY = 'shiftworkerlog.demo.v1';
+  let data = {};
+  const load = () => { try { const raw = localStorage.getItem(KEY); data = raw ? (JSON.parse(raw) || {}) : buildDemoData(); } catch(e) { data = buildDemoData(); } };
+  load();
+  try { if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(data)); } catch(e) {}
+  const listeners = new Set();
+  const notify = () => listeners.forEach(l => { try { l(); } catch(e) { console.error(e); } });
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); }
+    catch(e) { load(); throw { code: 'quota_exceeded', message: 'Browser storage is full' }; }
+    notify();
+  }
+  window.addEventListener('storage', e => { if (e.key === KEY) { load(); notify(); } });
+  const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const split = p => { const i = p.lastIndexOf('/'); return [p.slice(0, i), p.slice(i + 1)]; };
+  const coll = c => data[c] || (data[c] = {});
+  const clone = v => JSON.parse(JSON.stringify(v));
+  const snap = (id, v) => ({ id, exists: !!v, data: () => v ? clone(v) : undefined, metadata: { fromCache:false, hasPendingWrites:false } });
+  const cmp = (a, op, b) => op === '==' ? a === b : op === '!=' ? a !== b : op === '>=' ? a >= b : op === '<=' ? a <= b : op === '>' ? a > b : op === '<' ? a < b : op === 'in' ? b.includes(a) : op === 'array-contains' ? Array.isArray(a) && a.includes(b) : false;
+  const listen = run => next => { const l = () => next(run()); listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); };
+  function docRef(path) {
+    const [c, id] = split(path);
+    const run = () => snap(id, coll(c)[id]);
+    return { id, path,
+      get: async () => run(),
+      set: async d => { coll(c)[id] = clone(d); save(); },
+      update: async d => { if (!coll(c)[id]) throw { code:'invalid_argument', message:'Document does not exist' }; Object.assign(coll(c)[id], clone(d)); save(); },
+      delete: async () => { delete coll(c)[id]; save(); },
+      onSnapshot: listen(run),
+      collection: p => collRef(path + '/' + p) };
+  }
+  function query(c, filters, order, lim) {
+    const run = () => {
+      let docs = Object.entries(coll(c)).filter(([, v]) => filters.every(([f, op, val]) => cmp(v[f], op, val)));
+      if (order) { const [f, dir] = order; docs.sort((x, y) => (x[1][f] > y[1][f] ? 1 : x[1][f] < y[1][f] ? -1 : 0) * (dir === 'desc' ? -1 : 1)); }
+      else docs.sort((x, y) => x[0] < y[0] ? -1 : 1);
+      if (lim) docs = docs.slice(0, lim);
+      const ds = docs.map(([id, v]) => snap(id, v));
+      return { docs: ds, size: ds.length, empty: !ds.length, docChanges: () => [], metadata: { fromCache:false, hasPendingWrites:false } };
+    };
+    return { where: (f, op, v) => query(c, [...filters, [f, op, v]], order, lim), orderBy: (f, d = 'asc') => query(c, filters, [f, d], lim),
+      limit: n => query(c, filters, order, n), get: async () => run(), onSnapshot: listen(run) };
+  }
+  function collRef(c) {
+    return Object.assign(query(c, [], null, null), { path: c,
+      doc: id => docRef(c + '/' + (id || rid())),
+      add: async d => { const r = docRef(c + '/' + rid()); await r.set(d); return r; } });
+  }
+  return { doc: docRef, collection: collRef,
+    exportData: () => clone(data),
+    replaceAll: obj => { const prev = data; data = obj; try { save(); } catch(e) { data = prev; throw e; } },
+    usage: () => { try { return (localStorage.getItem(KEY) || '').length; } catch(e) { return 0; } } };
+}
+function saveFile(filename, text, type) {
+  if (demoDl) return demoDl.save({ filename, data: text }).catch(e => { if (e && e.code !== 'declined') toast('The file could not be saved here.'); return { status: 'declined' }; });
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return Promise.resolve({ status: 'saved' });
+}
+function renderMe() {
+  const sel = $('meSel'); if (!sel) return;
+  sel.innerHTML = personOptions(S.me || '', S.roster.length ? 'Choose your name' : 'Add crew in Settings');
+}
+$('meSel').onchange = e => { S.me = e.target.value || null; try { localStorage.setItem('shiftboard.me', S.me || ''); } catch(err) {} renderAll(); };
+function renderUsage() {
+  if (!db || !db.usage) return;
+  const kb = db.usage() * 2 / 1024;
+  $('bkUsage').textContent = `Using about ${kb < 1024 ? Math.round(kb) + ' KB' : (kb/1024).toFixed(1) + ' MB'} of roughly 5 MB browser storage.`;
+}
+$('bkExport').onclick = () => {
+  if (!db) return;
+  const payload = { app: 'shift-board', version: 1, exportedAt: new Date().toISOString(), data: db.exportData() };
+  saveFile(`shift-board-backup-${today()}.json`, JSON.stringify(payload, null, 1), 'application/json');
+  toast('Backup exported');
+};
+let pendingImport = null;
+$('bkFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const obj = JSON.parse(await f.text());
+    if (!obj || obj.app !== 'shift-board' || typeof obj.data !== 'object') throw new Error('bad');
+    pendingImport = obj.data;
+    const c = $('bkConfirm'); c.hidden = false;
+    c.innerHTML = `Replace everything on this computer with the backup from ${esc((obj.exportedAt || '').slice(0, 16).replace('T', ' '))}Z? <button type="button" class="btn sm danger" id="bkYes">Replace</button><button type="button" class="btn sm" id="bkNo">Cancel</button>`;
+  } catch(err) { toast('That file is not a Shift Worker Log backup.'); }
+};
+$('bkConfirm').addEventListener('click', e => {
+  if (e.target.id === 'bkNo') { pendingImport = null; $('bkConfirm').hidden = true; }
+  if (e.target.id === 'bkYes' && pendingImport) {
+    try { db.replaceAll(pendingImport); toast('Backup restored'); } catch(err) { writeFail(err); }
+    pendingImport = null; $('bkConfirm').hidden = true; drafts.clear(); syncDrafts(); renderSettings(); renderUsage();
+  }
+});
+
+/* ---------- boot ---------- */
+function renderAll() { renderChecklist(); renderNotes(); rangeHint(); if (S.view === 'settings') renderSettings(); }
+tickClock(); setInterval(tickClock, 1000);
+setInterval(() => {
+  const k = today(); if (S.lastToday && S.lastToday !== k && S.viewDay === S.lastToday) setDay(k);
+  S.lastToday = k; renderPinned();
+  const ae = document.activeElement; if (!(ae && ae.tagName === 'SELECT' && $('ckList').contains(ae))) renderChecklist();
+}, 20000);
+renderCompose(); S.viewDay = today(); S.lastToday = S.viewDay; renderAll();
+renderTaskWho(); renderRoster(); renderLinks(); renderAlertPrefs();
+try { const v = localStorage.getItem('shiftboard.view'); if (v === 'settings' || v === 'archive' || v === 'briefs') setView(v); } catch(e) {}
+
+(async () => {
+  db = makeLocalDB();
+  downloads = { save: async ({ filename, data }) => saveFile(filename, data, 'text/csv') };
+  $('exportCsv').hidden = false;
+  try { S.me = localStorage.getItem('shiftboard.me') || 'p1'; } catch(e) { S.me = 'p1'; }
+  $('demoReset').onclick = () => { try { db.replaceAll(buildDemoData()); drafts.clear(); syncDrafts(); S.linkDraft = null; S.shiftDraft = null; toast('Sample data restored'); } catch(e) { toast('Could not reset the sample data.'); } };
+  renderMe();
+  applyWriteState();
+  db.doc('config/settings').onSnapshot(s => {
+    S.settings = s.exists ? { ...s.data() } : {};
+    const sh = S.settings.shifts;
+    S.shifts = Array.isArray(sh) && sh.length ? sh : DEFAULT_SHIFTS;
+    tickClock(); if (!S.shiftDraft) renderShiftEd();
+    renderLinks(); if (!S.linkDraft) renderLinksEd(); ensureAlertSub();
+    const b = s.exists && s.data().basis === 'L' ? 'L' : 'Z';
+    if (b !== S.basis) { S.basis = b; S.viewDay = today(); S.lastToday = S.viewDay; subscribeDone(); syncDrafts(); }
+    renderAll();
+  }, () => {});
+  db.collection('checklist').onSnapshot(s => {
+    S.items = s.docs.map(d => ({ ...d.data(), _id: d.id })); syncDrafts();
+    checkAlerts(); renderChecklist(); if (S.view === 'settings') renderSettings();
+  }, () => {});
+  db.collection('notes').orderBy('at', 'desc').limit(1000).onSnapshot(s => {
+    S.notes = s.docs.map(d => ({ ...d.data(), _id: d.id })); renderNotes();
+  }, () => {});
+  db.collection('roster').onSnapshot(s => {
+    S.roster = s.docs.map(d => ({ ...d.data(), _id: d.id }));
+    renderTaskWho(); renderRoster(); renderMe(); renderChecklist(); renderNotes();
+    if (S.view === 'settings') renderSettings();
+    if (S.view === 'archive') renderArchive();
+    if (S.view === 'briefs') { renderBriefForm(); renderBriefs(); }
+  }, () => {});
+  db.collection('briefs').orderBy('at', 'desc').limit(1000).onSnapshot(async s => {
+    S.briefs = s.docs.map(d => ({ ...d.data(), _id: d.id }));
+    if (S.view === 'briefs') { renderBriefForm(); renderBriefs(); }
+  }, () => {});
+  subscribeDone();
+  if (S.view === 'archive') subscribeArch();
+})();
+})();
+</script>
+</body>
+</html>
